@@ -1,0 +1,56 @@
+@page
+@model ClinicBooking.Pages.Appointments.CreateModel
+@{
+    ViewData["Title"] = "Book Appointment";
+}
+
+<h1>Book Appointment</h1>
+
+<div class="row">
+    <div class="col-md-6">
+        <form method="post">
+            <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+
+            <div class="mb-3">
+                <label asp-for="Appointment.PatientId" class="form-label">Patient</label>
+                <select asp-for="Appointment.PatientId" asp-items="Model.PatientOptions" class="form-select">
+                    <option value="">-- Select Patient --</option>
+                </select>
+                <span asp-validation-for="Appointment.PatientId" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Appointment.DoctorId" class="form-label">Doctor (active only)</label>
+                <select asp-for="Appointment.DoctorId" asp-items="Model.DoctorOptions" class="form-select">
+                    <option value="">-- Select Doctor --</option>
+                </select>
+                <span asp-validation-for="Appointment.DoctorId" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Appointment.StartTime" class="form-label">Start Time</label>
+                <input asp-for="Appointment.StartTime" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control" />
+                <span asp-validation-for="Appointment.StartTime" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Appointment.EndTime" class="form-label">End Time</label>
+                <input asp-for="Appointment.EndTime" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control" />
+                <span asp-validation-for="Appointment.EndTime" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Appointment.Reason" class="form-label">Reason</label>
+                <textarea asp-for="Appointment.Reason" class="form-control" rows="3"></textarea>
+                <span asp-validation-for="Appointment.Reason" class="text-danger"></span>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Book</button>
+            <a asp-page="./Index" class="btn btn-secondary">Cancel</a>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

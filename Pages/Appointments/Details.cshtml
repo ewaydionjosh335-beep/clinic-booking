@@ -1,0 +1,76 @@
+@page "{id:int}"
+@using ClinicBooking.Models
+@model ClinicBooking.Pages.Appointments.DetailsModel
+@{
+    ViewData["Title"] = "Appointment Details";
+    var badgeClass = Model.Appointment.Status switch
+    {
+        AppointmentStatus.Scheduled => "bg-primary",
+        AppointmentStatus.Completed => "bg-success",
+        AppointmentStatus.Cancelled => "bg-secondary",
+        _ => "bg-secondary"
+    };
+}
+
+<h1>Appointment Details</h1>
+
+@if (TempData["StatusMessage"] is string statusMessage)
+{
+    <div class="alert alert-success alert-dismissible fade show mt-3" role="alert">
+        @statusMessage
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+@if (TempData["ErrorMessage"] is string errorMessage)
+{
+    <div class="alert alert-warning alert-dismissible fade show mt-3" role="alert">
+        @errorMessage
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+<dl class="row mt-3">
+    <dt class="col-sm-3">Status</dt>
+    <dd class="col-sm-9"><span class="badge @badgeClass">@Model.Appointment.Status</span></dd>
+
+    <dt class="col-sm-3">Patient</dt>
+    <dd class="col-sm-9">
+        @Model.Appointment.Patient?.FirstName @Model.Appointment.Patient?.LastName
+        <span class="text-muted">(@Model.Appointment.Patient?.Email)</span>
+    </dd>
+
+    <dt class="col-sm-3">Doctor</dt>
+    <dd class="col-sm-9">
+        @Model.Appointment.Doctor?.FullName
+        <span class="text-muted">(@Model.Appointment.Doctor?.Specialization)</span>
+    </dd>
+
+    <dt class="col-sm-3">Start Time</dt>
+    <dd class="col-sm-9">@Model.Appointment.StartTime.ToString("yyyy-MM-dd HH:mm")</dd>
+
+    <dt class="col-sm-3">End Time</dt>
+    <dd class="col-sm-9">@Model.Appointment.EndTime.ToString("yyyy-MM-dd HH:mm")</dd>
+
+    <dt class="col-sm-3">Reason</dt>
+    <dd class="col-sm-9">@Model.Appointment.Reason</dd>
+
+    <dt class="col-sm-3">Created At (UTC)</dt>
+    <dd class="col-sm-9">@Model.Appointment.CreatedAt.ToString("yyyy-MM-dd HH:mm")</dd>
+</dl>
+
+<div class="mt-3 d-flex flex-wrap gap-2">
+    @if (Model.Appointment.Status == AppointmentStatus.Scheduled)
+    {
+        <a asp-page="./Edit" asp-route-id="@Model.Appointment.Id" class="btn btn-primary">Edit</a>
+        <a asp-page="./Reschedule" asp-route-id="@Model.Appointment.Id" class="btn btn-outline-info">Reschedule</a>
+        <form method="post" asp-page-handler="Complete" asp-route-id="@Model.Appointment.Id" class="d-inline">
+            <button type="submit" class="btn btn-success">Mark Completed</button>
+        </form>
+        <form method="post" asp-page-handler="Cancel" asp-route-id="@Model.Appointment.Id" class="d-inline"
+              onsubmit="return confirm('Cancel this appointment?');">
+            <button type="submit" class="btn btn-outline-danger">Cancel Appointment</button>
+        </form>
+    }
+    <a asp-page="./Index" class="btn btn-secondary">Back to List</a>
+</div>

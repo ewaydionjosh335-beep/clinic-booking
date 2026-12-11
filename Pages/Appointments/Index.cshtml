@@ -1,0 +1,124 @@
+@page
+@using ClinicBooking.Models
+@model ClinicBooking.Pages.Appointments.IndexModel
+@{
+    ViewData["Title"] = "Appointments";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="mb-0">Appointments</h1>
+    <a asp-page="./Create" class="btn btn-primary">Book Appointment</a>
+</div>
+
+@if (TempData["StatusMessage"] is string statusMessage)
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        @statusMessage
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+@if (TempData["ErrorMessage"] is string errorMessage)
+{
+    <div class="alert alert-warning alert-dismissible fade show" role="alert">
+        @errorMessage
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+<form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-sm-6 col-md-3">
+        <label asp-for="Date" class="form-label">Date</label>
+        <input asp-for="Date" asp-format="{0:yyyy-MM-dd}" type="date" class="form-control" />
+    </div>
+    <div class="col-sm-6 col-md-3">
+        <label asp-for="DoctorId" class="form-label">Doctor</label>
+        <select asp-for="DoctorId" asp-items="Model.DoctorOptions" class="form-select">
+            <option value="">All Doctors</option>
+        </select>
+    </div>
+    <div class="col-sm-6 col-md-3">
+        <label asp-for="Status" class="form-label">Status</label>
+        <select asp-for="Status" asp-items="Html.GetEnumSelectList<AppointmentStatus>()" class="form-select">
+            <option value="">All Statuses</option>
+        </select>
+    </div>
+    <div class="col-sm-6 col-md-3">
+        <button type="submit" class="btn btn-outline-primary">Filter</button>
+        @if (Model.HasFilters)
+        {
+            <a asp-page="./Index" class="btn btn-outline-secondary">Clear</a>
+        }
+    </div>
+</form>
+
+@if (Model.Appointments.Count == 0)
+{
+    <div class="alert alert-info">
+        @(Model.HasFilters
+            ? "No appointments matched the selected filters."
+            : "No appointments booked yet.")
+    </div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr>
+                    <th>Date &amp; Time</th>
+                    <th>Patient</th>
+                    <th>Doctor</th>
+                    <th>Reason</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var appt in Model.Appointments)
+                {
+                    var badgeClass = appt.Status switch
+                    {
+                        AppointmentStatus.Scheduled => "bg-primary",
+                        AppointmentStatus.Completed => "bg-success",
+                        AppointmentStatus.Cancelled => "bg-secondary",
+                        _ => "bg-secondary"
+                    };
+
+                    <tr>
+                        <td class="text-nowrap">
+                            @appt.StartTime.ToString("yyyy-MM-dd HH:mm") – @appt.EndTime.ToString("HH:mm")
+                        </td>
+                        <td>@appt.Patient?.FirstName @appt.Patient?.LastName</td>
+                        <td>@appt.Doctor?.FullName</td>
+                        <td>@appt.Reason</td>
+                        <td><span class="badge @badgeClass">@appt.Status</span></td>
+                        <td class="text-end text-nowrap">
+                            <a asp-page="./Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-secondary">View</a>
+                            @if (appt.Status == AppointmentStatus.Scheduled)
+                            {
+                                <a asp-page="./Edit" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-primary">Edit</a>
+                                <a asp-page="./Reschedule" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-info">Reschedule</a>
+                                <form method="post" asp-page-handler="Complete" asp-route-id="@appt.Id"
+                                      asp-route-Date="@Model.Date?.ToString("yyyy-MM-dd")"
+                                      asp-route-DoctorId="@Model.DoctorId"
+                                      asp-route-Status="@Model.Status"
+                                      class="d-inline">
+                                    <button type="submit" class="btn btn-sm btn-outline-success">Complete</button>
+                                </form>
+                                <form method="post" asp-page-handler="Cancel" asp-route-id="@appt.Id"
+                                      asp-route-Date="@Model.Date?.ToString("yyyy-MM-dd")"
+                                      asp-route-DoctorId="@Model.DoctorId"
+                                      asp-route-Status="@Model.Status"
+                                      class="d-inline"
+                                      onsubmit="return confirm('Cancel this appointment?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
