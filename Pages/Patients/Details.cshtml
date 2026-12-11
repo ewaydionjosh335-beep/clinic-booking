@@ -24,6 +24,20 @@
 
     <dt class="col-sm-3">Created At (UTC)</dt>
     <dd class="col-sm-9">@Model.Patient.CreatedAt.ToString("yyyy-MM-dd HH:mm")</dd>
+
+    <dt class="col-sm-3">Login Account</dt>
+    <dd class="col-sm-9">
+        @if (!string.IsNullOrEmpty(Model.Patient.UserId))
+        {
+            <span class="badge bg-success">Linked</span>
+            <span class="ms-1">@Model.Patient.User?.Email</span>
+        }
+        else
+        {
+            <span class="badge bg-secondary">Not linked</span>
+            <a asp-page="./LinkAccount" asp-route-id="@Model.Patient.Id" class="btn btn-sm btn-outline-primary ms-2">Link Account</a>
+        }
+    </dd>
 </dl>
 
 <div class="mt-3">

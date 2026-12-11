@@ -27,7 +27,7 @@ public class PatientService(AppDbContext db)
     }
 
     public Task<Patient?> GetByIdAsync(int id) =>
-        db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
+        db.Patients.AsNoTracking().Include(p => p.User).FirstOrDefaultAsync(p => p.Id == id);
 
     public Task<bool> HasAppointmentsAsync(int id) =>
         db.Appointments.AnyAsync(a => a.PatientId == id);

@@ -1,0 +1,67 @@
+@page "{id:int}"
+@model ClinicBooking.Pages.Patients.LinkAccountModel
+@{
+    ViewData["Title"] = "Link Patient Login";
+}
+
+<h1>Link Patient Login</h1>
+
+<p class="text-muted mt-2">
+    <strong>Patient:</strong> @Model.Patient.FirstName @Model.Patient.LastName (@Model.Patient.Email)
+</p>
+
+@if (!string.IsNullOrEmpty(Model.Patient.UserId))
+{
+    <div class="alert alert-info">
+        This patient is already linked to login account <strong>@(Model.Patient.User?.Email ?? Model.Patient.UserId)</strong>.
+    </div>
+    <a asp-page="./Details" asp-route-id="@Model.Patient.Id" class="btn btn-secondary">Back to Details</a>
+}
+else
+{
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+    <div class="row g-4 mt-1">
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="h5 card-title">Create &amp; Link New Login</h2>
+                    <p class="text-muted small">
+                        Creates a Patient login using <strong>@Model.Patient.Email</strong> and links it to this record.
+                    </p>
+                    <form method="post" asp-page-handler="CreateLogin" asp-route-id="@Model.Patient.Id">
+                        <div class="mb-3">
+                            <label asp-for="NewPassword" class="form-label">Temporary Password</label>
+                            <input asp-for="NewPassword" class="form-control" autocomplete="new-password" />
+                            <span asp-validation-for="NewPassword" class="text-danger"></span>
+                        </div>
+                        <button type="submit" class="btn btn-primary">Create &amp; Link Login</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="h5 card-title">Link Existing Account</h2>
+                    <p class="text-muted small">
+                        Links an existing unlinked login account by email to this patient record.
+                    </p>
+                    <form method="post" asp-page-handler="LinkExisting" asp-route-id="@Model.Patient.Id">
+                        <div class="mb-3">
+                            <label asp-for="ExistingUserEmail" class="form-label">Account Email</label>
+                            <input asp-for="ExistingUserEmail" type="email" class="form-control" />
+                            <span asp-validation-for="ExistingUserEmail" class="text-danger"></span>
+                        </div>
+                        <button type="submit" class="btn btn-outline-primary">Link Existing Account</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="mt-3">
+        <a asp-page="./Details" asp-route-id="@Model.Patient.Id" class="btn btn-secondary">Back to Details</a>
+    </div>
+}

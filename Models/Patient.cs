@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using ClinicBooking.Validation;
+using Microsoft.AspNetCore.Identity;
 
 namespace ClinicBooking.Models;
 
@@ -28,6 +29,9 @@ public class Patient
     public DateOnly DateOfBirth { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    public string? UserId { get; set; }
+    public IdentityUser? User { get; set; }
 
     public ICollection<Appointment> Appointments { get; set; } = [];
 }
