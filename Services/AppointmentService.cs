@@ -1,10 +1,14 @@
+using System.Data;
 using ClinicBooking.Data;
 using ClinicBooking.Models;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace ClinicBooking.Services;
 
-public class AppointmentService(AppDbContext db)
+public record AppointmentResult(bool Success, string? Error = null, bool IsConflict = false);
+
+public class AppointmentService(AppDbContext db, AvailabilityService availability)
 {
     public async Task<List<Appointment>> GetAllAsync(
         DateOnly? date = null,
@@ -46,113 +50,154 @@ public class AppointmentService(AppDbContext db)
             .Include(a => a.Doctor)
             .FirstOrDefaultAsync(a => a.Id == id);
 
-    public async Task<(bool Success, string? Error)> CreateAsync(Appointment appointment)
+    public async Task<AppointmentResult> CreateAsync(Appointment appointment)
     {
         var timeErrors = ClinicValidationService.ValidateAppointmentTimes(
             appointment.StartTime, appointment.EndTime, requireFuture: true);
         if (timeErrors.Count > 0)
         {
-            return (false, string.Join(" ", timeErrors));
+            return new AppointmentResult(false, string.Join(" ", timeErrors));
         }
 
-        var patientExists = await db.Patients.AnyAsync(p => p.Id == appointment.PatientId);
-        if (!patientExists)
+        return await ExecuteInWriteTransactionAsync(async () =>
         {
-            return (false, "Selected patient was not found.");
-        }
+            var patientExists = await db.Patients.AnyAsync(p => p.Id == appointment.PatientId);
+            if (!patientExists)
+            {
+                return new AppointmentResult(false, "Selected patient was not found.");
+            }
 
-        var doctor = await db.Doctors.AsNoTracking().FirstOrDefaultAsync(d => d.Id == appointment.DoctorId);
-        if (doctor is null)
-        {
-            return (false, "Selected doctor was not found.");
-        }
+            var doctor = await db.Doctors.AsNoTracking().FirstOrDefaultAsync(d => d.Id == appointment.DoctorId);
+            if (doctor is null)
+            {
+                return new AppointmentResult(false, "Selected doctor was not found.");
+            }
 
-        if (!doctor.IsActive)
-        {
-            return (false, "Inactive doctors cannot receive new bookings.");
-        }
+            if (!doctor.IsActive)
+            {
+                return new AppointmentResult(false, "Inactive doctors cannot receive new bookings.");
+            }
 
-        appointment.Status = AppointmentStatus.Scheduled;
-        appointment.CreatedAt = DateTime.UtcNow;
+            var conflict = await availability.FindConflictAsync(
+                appointment.DoctorId,
+                appointment.PatientId,
+                appointment.StartTime,
+                appointment.EndTime);
+            if (conflict is not null)
+            {
+                return new AppointmentResult(false, conflict, IsConflict: true);
+            }
 
-        db.Appointments.Add(appointment);
-        await db.SaveChangesAsync();
-        return (true, null);
+            appointment.Status = AppointmentStatus.Scheduled;
+            appointment.CreatedAt = DateTime.UtcNow;
+
+            db.Appointments.Add(appointment);
+            await db.SaveChangesAsync();
+            return new AppointmentResult(true);
+        });
     }
 
-    public async Task<(bool Success, string? Error)> UpdateAsync(Appointment appointment)
+    public async Task<AppointmentResult> UpdateAsync(Appointment appointment)
     {
-        var existing = await db.Appointments.FindAsync(appointment.Id);
-        if (existing is null)
+        return await ExecuteInWriteTransactionAsync(async () =>
         {
-            return (false, "Appointment not found.");
-        }
+            var existing = await db.Appointments.FindAsync(appointment.Id);
+            if (existing is null)
+            {
+                return new AppointmentResult(false, "Appointment not found.");
+            }
 
-        if (existing.Status != AppointmentStatus.Scheduled)
-        {
-            return (false, "Only scheduled appointments can be edited.");
-        }
+            if (existing.Status != AppointmentStatus.Scheduled)
+            {
+                return new AppointmentResult(false, "Only scheduled appointments can be edited.");
+            }
 
-        var timeChanged = existing.StartTime != appointment.StartTime || existing.EndTime != appointment.EndTime;
-        var timeErrors = ClinicValidationService.ValidateAppointmentTimes(
-            appointment.StartTime, appointment.EndTime, requireFuture: timeChanged);
-        if (timeErrors.Count > 0)
-        {
-            return (false, string.Join(" ", timeErrors));
-        }
+            var timeChanged = existing.StartTime != appointment.StartTime || existing.EndTime != appointment.EndTime;
+            var timeErrors = ClinicValidationService.ValidateAppointmentTimes(
+                appointment.StartTime, appointment.EndTime, requireFuture: timeChanged);
+            if (timeErrors.Count > 0)
+            {
+                return new AppointmentResult(false, string.Join(" ", timeErrors));
+            }
 
-        var patientExists = await db.Patients.AnyAsync(p => p.Id == appointment.PatientId);
-        if (!patientExists)
-        {
-            return (false, "Selected patient was not found.");
-        }
+            var patientExists = await db.Patients.AnyAsync(p => p.Id == appointment.PatientId);
+            if (!patientExists)
+            {
+                return new AppointmentResult(false, "Selected patient was not found.");
+            }
 
-        var doctor = await db.Doctors.AsNoTracking().FirstOrDefaultAsync(d => d.Id == appointment.DoctorId);
-        if (doctor is null)
-        {
-            return (false, "Selected doctor was not found.");
-        }
+            var doctor = await db.Doctors.AsNoTracking().FirstOrDefaultAsync(d => d.Id == appointment.DoctorId);
+            if (doctor is null)
+            {
+                return new AppointmentResult(false, "Selected doctor was not found.");
+            }
 
-        if (existing.DoctorId != appointment.DoctorId && !doctor.IsActive)
-        {
-            return (false, "Inactive doctors cannot receive new bookings.");
-        }
+            if (existing.DoctorId != appointment.DoctorId && !doctor.IsActive)
+            {
+                return new AppointmentResult(false, "Inactive doctors cannot receive new bookings.");
+            }
 
-        existing.PatientId = appointment.PatientId;
-        existing.DoctorId = appointment.DoctorId;
-        existing.StartTime = appointment.StartTime;
-        existing.EndTime = appointment.EndTime;
-        existing.Reason = appointment.Reason;
+            var conflict = await availability.FindConflictAsync(
+                appointment.DoctorId,
+                appointment.PatientId,
+                appointment.StartTime,
+                appointment.EndTime,
+                excludeAppointmentId: appointment.Id);
+            if (conflict is not null)
+            {
+                return new AppointmentResult(false, conflict, IsConflict: true);
+            }
 
-        await db.SaveChangesAsync();
-        return (true, null);
+            existing.PatientId = appointment.PatientId;
+            existing.DoctorId = appointment.DoctorId;
+            existing.StartTime = appointment.StartTime;
+            existing.EndTime = appointment.EndTime;
+            existing.Reason = appointment.Reason;
+
+            await db.SaveChangesAsync();
+            return new AppointmentResult(true);
+        });
     }
 
-    public async Task<(bool Success, string? Error)> RescheduleAsync(int id, DateTime startTime, DateTime endTime)
+    public async Task<AppointmentResult> RescheduleAsync(int id, DateTime startTime, DateTime endTime)
     {
-        var existing = await db.Appointments.FindAsync(id);
-        if (existing is null)
-        {
-            return (false, "Appointment not found.");
-        }
-
-        if (existing.Status != AppointmentStatus.Scheduled)
-        {
-            return (false, "Only scheduled appointments can be rescheduled.");
-        }
-
         var timeErrors = ClinicValidationService.ValidateAppointmentTimes(
             startTime, endTime, requireFuture: true);
         if (timeErrors.Count > 0)
         {
-            return (false, string.Join(" ", timeErrors));
+            return new AppointmentResult(false, string.Join(" ", timeErrors));
         }
 
-        existing.StartTime = startTime;
-        existing.EndTime = endTime;
+        return await ExecuteInWriteTransactionAsync(async () =>
+        {
+            var existing = await db.Appointments.FindAsync(id);
+            if (existing is null)
+            {
+                return new AppointmentResult(false, "Appointment not found.");
+            }
 
-        await db.SaveChangesAsync();
-        return (true, null);
+            if (existing.Status != AppointmentStatus.Scheduled)
+            {
+                return new AppointmentResult(false, "Only scheduled appointments can be rescheduled.");
+            }
+
+            var conflict = await availability.FindConflictAsync(
+                existing.DoctorId,
+                existing.PatientId,
+                startTime,
+                endTime,
+                excludeAppointmentId: id);
+            if (conflict is not null)
+            {
+                return new AppointmentResult(false, conflict, IsConflict: true);
+            }
+
+            existing.StartTime = startTime;
+            existing.EndTime = endTime;
+
+            await db.SaveChangesAsync();
+            return new AppointmentResult(true);
+        });
     }
 
     public async Task<(bool Success, string? Error)> CancelAsync(int id)
@@ -189,5 +234,53 @@ public class AppointmentService(AppDbContext db)
         existing.Status = AppointmentStatus.Completed;
         await db.SaveChangesAsync();
         return (true, null);
+    }
+
+    private async Task<AppointmentResult> ExecuteInWriteTransactionAsync(Func<Task<AppointmentResult>> action)
+    {
+        if (db.Database.IsSqlite())
+        {
+            await db.Database.OpenConnectionAsync();
+            var conn = (SqliteConnection)db.Database.GetDbConnection();
+            // BEGIN IMMEDIATE acquires the write lock before checking conflicts so concurrent requests serialize.
+            await using var sqliteTx = conn.BeginTransaction(IsolationLevel.Serializable, deferred: false);
+            await db.Database.UseTransactionAsync(sqliteTx);
+            try
+            {
+                var result = await action();
+                if (result.Success)
+                {
+                    await sqliteTx.CommitAsync();
+                }
+                else
+                {
+                    await sqliteTx.RollbackAsync();
+                }
+
+                return result;
+            }
+            catch
+            {
+                await sqliteTx.RollbackAsync();
+                throw;
+            }
+            finally
+            {
+                await db.Database.UseTransactionAsync(null);
+            }
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        var txResult = await action();
+        if (txResult.Success)
+        {
+            await tx.CommitAsync();
+        }
+        else
+        {
+            await tx.RollbackAsync();
+        }
+
+        return txResult;
     }
 }

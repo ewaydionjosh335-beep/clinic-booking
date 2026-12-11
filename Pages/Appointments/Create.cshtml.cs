@@ -8,6 +8,7 @@ namespace ClinicBooking.Pages.Appointments;
 
 public class CreateModel(
     AppointmentService appointmentService,
+    AvailabilityService availabilityService,
     PatientService patientService,
     DoctorService doctorService) : PageModel
 {
@@ -16,6 +17,10 @@ public class CreateModel(
 
     public SelectList PatientOptions { get; private set; } = null!;
     public SelectList DoctorOptions { get; private set; } = null!;
+    public bool ShowAvailability { get; private set; }
+    public string? SelectedDoctorName { get; private set; }
+    public DateOnly SelectedDate { get; private set; }
+    public List<TimeSlot> AvailableSlots { get; private set; } = [];
 
     public async Task OnGetAsync()
     {
@@ -39,16 +44,29 @@ public class CreateModel(
             return Page();
         }
 
-        var (success, error) = await appointmentService.CreateAsync(Appointment);
-        if (!success)
+        var result = await appointmentService.CreateAsync(Appointment);
+        if (!result.Success)
         {
-            ModelState.AddModelError(string.Empty, error ?? "Could not book appointment.");
+            ModelState.AddModelError(string.Empty, result.Error ?? "Could not book appointment.");
+            if (result.IsConflict)
+            {
+                await LoadAvailabilityAsync();
+            }
             await LoadDropdownsAsync();
             return Page();
         }
 
         TempData["StatusMessage"] = "Appointment booked.";
         return RedirectToPage("./Index");
+    }
+
+    private async Task LoadAvailabilityAsync()
+    {
+        var doctor = await doctorService.GetByIdAsync(Appointment.DoctorId);
+        SelectedDoctorName = doctor?.FullName ?? $"Doctor #{Appointment.DoctorId}";
+        SelectedDate = DateOnly.FromDateTime(Appointment.StartTime);
+        AvailableSlots = await availabilityService.GetAvailableSlotsAsync(Appointment.DoctorId, SelectedDate);
+        ShowAvailability = true;
     }
 
     private async Task LoadDropdownsAsync()

@@ -6,9 +6,14 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace ClinicBooking.Pages.Appointments;
 
-public class RescheduleModel(AppointmentService appointmentService) : PageModel
+public class RescheduleModel(
+    AppointmentService appointmentService,
+    AvailabilityService availabilityService) : PageModel
 {
     public Appointment Existing { get; private set; } = null!;
+    public bool ShowAvailability { get; private set; }
+    public DateOnly SelectedDate { get; private set; }
+    public List<TimeSlot> AvailableSlots { get; private set; } = [];
 
     [BindProperty]
     public int Id { get; set; }
@@ -57,10 +62,17 @@ public class RescheduleModel(AppointmentService appointmentService) : PageModel
             return Page();
         }
 
-        var (success, error) = await appointmentService.RescheduleAsync(Id, StartTime, EndTime);
-        if (!success)
+        var result = await appointmentService.RescheduleAsync(Id, StartTime, EndTime);
+        if (!result.Success)
         {
-            ModelState.AddModelError(string.Empty, error ?? "Could not reschedule appointment.");
+            ModelState.AddModelError(string.Empty, result.Error ?? "Could not reschedule appointment.");
+            if (result.IsConflict)
+            {
+                SelectedDate = DateOnly.FromDateTime(StartTime);
+                AvailableSlots = await availabilityService.GetAvailableSlotsAsync(
+                    appointment.DoctorId, SelectedDate, excludeAppointmentId: Id);
+                ShowAvailability = true;
+            }
             return Page();
         }
 

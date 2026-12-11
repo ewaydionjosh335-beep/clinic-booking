@@ -8,6 +8,7 @@ namespace ClinicBooking.Pages.Appointments;
 
 public class EditModel(
     AppointmentService appointmentService,
+    AvailabilityService availabilityService,
     PatientService patientService,
     DoctorService doctorService) : PageModel
 {
@@ -16,9 +17,12 @@ public class EditModel(
 
     public DateTime OriginalStartTime { get; private set; }
     public DateTime OriginalEndTime { get; private set; }
-
     public SelectList PatientOptions { get; private set; } = null!;
     public SelectList DoctorOptions { get; private set; } = null!;
+    public bool ShowAvailability { get; private set; }
+    public string? SelectedDoctorName { get; private set; }
+    public DateOnly SelectedDate { get; private set; }
+    public List<TimeSlot> AvailableSlots { get; private set; } = [];
 
     public async Task<IActionResult> OnGetAsync(int id)
     {
@@ -58,10 +62,19 @@ public class EditModel(
             return Page();
         }
 
-        var (success, error) = await appointmentService.UpdateAsync(Appointment);
-        if (!success)
+        var result = await appointmentService.UpdateAsync(Appointment);
+        if (!result.Success)
         {
-            ModelState.AddModelError(string.Empty, error ?? "Could not update appointment.");
+            ModelState.AddModelError(string.Empty, result.Error ?? "Could not update appointment.");
+            if (result.IsConflict)
+            {
+                var doctor = await doctorService.GetByIdAsync(Appointment.DoctorId);
+                SelectedDoctorName = doctor?.FullName ?? $"Doctor #{Appointment.DoctorId}";
+                SelectedDate = DateOnly.FromDateTime(Appointment.StartTime);
+                AvailableSlots = await availabilityService.GetAvailableSlotsAsync(
+                    Appointment.DoctorId, SelectedDate, excludeAppointmentId: Appointment.Id);
+                ShowAvailability = true;
+            }
             await LoadDropdownsAsync(existing.DoctorId);
             return Page();
         }

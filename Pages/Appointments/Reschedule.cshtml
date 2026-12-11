@@ -16,6 +16,26 @@
     <div class="col-md-6">
         <form method="post">
             <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+
+            @if (Model.ShowAvailability)
+            {
+                <div class="alert alert-info mb-3">
+                    <strong>Available slots for @Model.Existing.Doctor?.FullName on @Model.SelectedDate.ToString("yyyy-MM-dd"):</strong>
+                    @if (Model.AvailableSlots.Count == 0)
+                    {
+                        <div class="mt-1">No available slots remaining on this date.</div>
+                    }
+                    else
+                    {
+                        <ul class="mb-0 mt-1">
+                            @foreach (var slot in Model.AvailableSlots)
+                            {
+                                <li>@slot.Start.ToString("HH:mm") – @slot.End.ToString("HH:mm")</li>
+                            }
+                        </ul>
+                    }
+                </div>
+            }
             <input type="hidden" asp-for="Id" />
 
             <div class="mb-3">
