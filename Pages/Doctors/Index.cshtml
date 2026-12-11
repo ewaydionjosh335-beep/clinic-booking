@@ -9,14 +9,6 @@
     <a asp-page="./Create" class="btn btn-primary">Add Doctor</a>
 </div>
 
-@if (TempData["StatusMessage"] is string statusMessage)
-{
-    <div class="alert alert-success alert-dismissible fade show" role="alert">
-        @statusMessage
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-    </div>
-}
-
 <form method="get" class="row g-2 mb-3">
     <div class="col-sm-6 col-md-5">
         <input asp-for="Search" class="form-control" placeholder="Search by name, specialization, or email..." />

@@ -1,4 +1,11 @@
-﻿<!DOCTYPE html>
+﻿@{
+    var currentPage = ViewContext.RouteData.Values["page"]?.ToString() ?? string.Empty;
+    string NavClass(string prefix) =>
+        prefix == "/Index"
+            ? (currentPage == "/Index" ? "nav-link active fw-semibold" : "nav-link")
+            : (currentPage.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? "nav-link active fw-semibold" : "nav-link");
+}
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
@@ -11,44 +18,64 @@
 </head>
 <body>
     <header>
-        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
+        <nav class="navbar navbar-expand-sm navbar-light bg-white border-bottom box-shadow mb-3">
             <div class="container">
-                <a class="navbar-brand" asp-area="" asp-page="/Index">ClinicBooking</a>
+                <a class="navbar-brand fw-semibold" asp-area="" asp-page="/Index">ClinicBooking</a>
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
                         aria-expanded="false" aria-label="Toggle navigation">
                     <span class="navbar-toggler-icon"></span>
                 </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
+                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between align-items-center">
                     <ul class="navbar-nav flex-grow-1">
                         <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Index">Home</a>
+                            <a class="@NavClass("/Index")" asp-area="" asp-page="/Index">Dashboard</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Patients/Index">Patients</a>
+                            <a class="@NavClass("/Appointments")" asp-area="" asp-page="/Appointments/Index">Appointments</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Doctors/Index">Doctors</a>
+                            <a class="@NavClass("/Patients")" asp-area="" asp-page="/Patients/Index">Patients</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Appointments/Index">Appointments</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Privacy">Privacy</a>
+                            <a class="@NavClass("/Doctors")" asp-area="" asp-page="/Doctors/Index">Doctors</a>
                         </li>
                     </ul>
+                    <a class="btn btn-primary btn-sm mt-2 mt-sm-0" asp-area="" asp-page="/Appointments/Create">+ Book Appointment</a>
                 </div>
             </div>
         </nav>
     </header>
     <div class="container">
         <main role="main" class="pb-3">
+            @if (TempData["StatusMessage"] is string statusMessage)
+            {
+                <div class="alert alert-success alert-dismissible fade show" role="alert">
+                    @statusMessage
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            }
+            @if (TempData["WarningMessage"] is string warningMessage)
+            {
+                <div class="alert alert-warning alert-dismissible fade show" role="alert">
+                    @warningMessage
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            }
+            @if (TempData["ErrorMessage"] is string errorMessage)
+            {
+                <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                    @errorMessage
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            }
+
             @RenderBody()
         </main>
     </div>
 
     <footer class="border-top footer text-muted">
         <div class="container">
-            &copy; 2026 - ClinicBooking - <a asp-area="" asp-page="/Privacy">Privacy</a>
+            &copy; 2026 - ClinicBooking &middot; Demo app (fake data only)
         </div>
     </footer>
 

@@ -10,30 +10,6 @@
     <a asp-page="./Create" class="btn btn-primary">Book Appointment</a>
 </div>
 
-@if (TempData["StatusMessage"] is string statusMessage)
-{
-    <div class="alert alert-success alert-dismissible fade show" role="alert">
-        @statusMessage
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-    </div>
-}
-
-@if (TempData["WarningMessage"] is string warningMessage)
-{
-    <div class="alert alert-warning alert-dismissible fade show" role="alert">
-        @warningMessage
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-    </div>
-}
-
-@if (TempData["ErrorMessage"] is string errorMessage)
-{
-    <div class="alert alert-danger alert-dismissible fade show" role="alert">
-        @errorMessage
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-    </div>
-}
-
 <form method="get" class="row g-2 align-items-end mb-3">
     <div class="col-sm-6 col-md-3">
         <label asp-for="Date" class="form-label">Date</label>
