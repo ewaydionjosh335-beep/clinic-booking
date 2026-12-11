@@ -1,6 +1,8 @@
 # ClinicBooking
 
-A mobile-responsive clinic appointment booking web application built with ASP.NET Core 10 Razor Pages, ASP.NET Core Identity, Entity Framework Core, SQLite, MailKit, and Bootstrap 5.
+ClinicBooking is a mobile-responsive clinic appointment booking web application for managing doctors, patients, and clinic schedules across Admin, Staff, and Patient roles. It prevents overlapping bookings inside SQLite transactions, enforces server-side patient data isolation, and sends optional SMTP email notifications.
+
+*Built with AI assistance as a full-stack ASP.NET Core portfolio project.*
 
 > **Demo & Privacy Notice:** This is a portfolio demo application. **Use fake data only — do not enter or store real patient data (PHI/PII).**
 
@@ -15,14 +17,6 @@ A mobile-responsive clinic appointment booking web application built with ASP.NE
 - **Email Notifications:** MailKit SMTP notifications on booking, rescheduling, and cancellation; keeps appointments saved, logs errors, and shows a warning if SMTP fails.
 - **Mobile-Responsive UI:** Designed for 360px width first (`>= 44px` tap targets, collapsible navbar, full-width mobile forms/buttons, stacked card tables below 768px, zero horizontal scrolling).
 
-## Roles
-
-| Role | Access |
-|---|---|
-| **Admin** | Full access: dashboard, appointments, patients, doctors (CRUD), and creating/deactivating Staff accounts |
-| **Staff** | Manage patients (including linking logins) and appointments; view doctors (read-only) |
-| **Patient** | Self-register, view/edit own profile, book, view, reschedule, and cancel own future appointments only |
-
 ## Tech Stack
 
 - .NET 10 / ASP.NET Core Razor Pages
@@ -31,6 +25,14 @@ A mobile-responsive clinic appointment booking web application built with ASP.NE
 - MailKit 5
 - Bootstrap 5 + jQuery Validation (unobtrusive)
 - xUnit
+
+## Roles
+
+| Role | Access |
+|---|---|
+| **Admin** | Full access: dashboard, appointments, patients, doctors (CRUD), and creating/deactivating Staff accounts |
+| **Staff** | Manage patients (including linking logins) and appointments; view doctors (read-only) |
+| **Patient** | Self-register, view/edit own profile, book, view, reschedule, and cancel own future appointments only |
 
 ## Setup
 
@@ -121,3 +123,13 @@ Suggested walkthrough:
 | ![Mobile Patient Dashboard](docs/screenshots/mobile-patient-dashboard-360px.png) | ![Mobile Appointments](docs/screenshots/mobile-appointments-360px.png) |
 
 *Mobile-first 360px layout with collapsible navigation, full-width touch targets, and stacked card tables with zero horizontal scrolling.*
+
+## Future Improvements
+
+- **Email confirmation:** Require verified email addresses on patient registration before granting full account access.
+- **Password reset:** Self-service forgot-password flow with time-limited Identity reset tokens delivered via SMTP.
+- **Hosted demo:** Deploy a publicly accessible sandbox instance seeded with sample data and periodic database resets.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
