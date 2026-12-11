@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using ClinicBooking.Models;
 using ClinicBooking.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -12,10 +13,12 @@ public class RescheduleModel(AppointmentService appointmentService) : PageModel
     [BindProperty]
     public int Id { get; set; }
 
-    [BindProperty]
+    [BindProperty, Required]
+    [Display(Name = "New Start Time")]
     public DateTime StartTime { get; set; }
 
-    [BindProperty]
+    [BindProperty, Required]
+    [Display(Name = "New End Time")]
     public DateTime EndTime { get; set; }
 
     public async Task<IActionResult> OnGetAsync(int id)

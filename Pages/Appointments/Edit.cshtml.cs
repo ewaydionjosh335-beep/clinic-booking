@@ -14,6 +14,9 @@ public class EditModel(
     [BindProperty]
     public Appointment Appointment { get; set; } = new();
 
+    public DateTime OriginalStartTime { get; private set; }
+    public DateTime OriginalEndTime { get; private set; }
+
     public SelectList PatientOptions { get; private set; } = null!;
     public SelectList DoctorOptions { get; private set; } = null!;
 
@@ -32,6 +35,8 @@ public class EditModel(
         }
 
         Appointment = appointment;
+        OriginalStartTime = appointment.StartTime;
+        OriginalEndTime = appointment.EndTime;
         await LoadDropdownsAsync(appointment.DoctorId);
         return Page();
     }
@@ -43,6 +48,9 @@ public class EditModel(
         {
             return NotFound();
         }
+
+        OriginalStartTime = existing.StartTime;
+        OriginalEndTime = existing.EndTime;
 
         if (!ModelState.IsValid)
         {

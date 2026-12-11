@@ -20,13 +20,23 @@
 
             <div class="mb-3">
                 <label asp-for="StartTime" class="form-label">New Start Time</label>
-                <input asp-for="StartTime" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control" />
+                <input asp-for="StartTime" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control"
+                       data-val-futuretime="Appointment start time must be in the future."
+                       data-val-clinichours="Appointments must be within clinic hours: Monday to Saturday, 8:00 AM to 5:00 PM."
+                       data-val-clinichours-other="#EndTime" />
                 <span asp-validation-for="StartTime" class="text-danger"></span>
+                <div class="form-text">Clinic hours: Monday to Saturday, 8:00 AM – 5:00 PM. Duration: 15 – 120 minutes.</div>
             </div>
 
             <div class="mb-3">
                 <label asp-for="EndTime" class="form-label">New End Time</label>
-                <input asp-for="EndTime" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control" />
+                <input asp-for="EndTime" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control"
+                       data-val-afterstart="End time must be after start time."
+                       data-val-afterstart-other="#StartTime"
+                       data-val-duration="Appointment duration must be between 15 and 120 minutes."
+                       data-val-duration-other="#StartTime"
+                       data-val-clinichours="Appointments must be within clinic hours: Monday to Saturday, 8:00 AM to 5:00 PM."
+                       data-val-clinichours-other="#StartTime" />
                 <span asp-validation-for="EndTime" class="text-danger"></span>
             </div>
 

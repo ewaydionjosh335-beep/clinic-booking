@@ -48,6 +48,13 @@ public class AppointmentService(AppDbContext db)
 
     public async Task<(bool Success, string? Error)> CreateAsync(Appointment appointment)
     {
+        var timeErrors = ClinicValidationService.ValidateAppointmentTimes(
+            appointment.StartTime, appointment.EndTime, requireFuture: true);
+        if (timeErrors.Count > 0)
+        {
+            return (false, string.Join(" ", timeErrors));
+        }
+
         var patientExists = await db.Patients.AnyAsync(p => p.Id == appointment.PatientId);
         if (!patientExists)
         {
@@ -84,6 +91,14 @@ public class AppointmentService(AppDbContext db)
         if (existing.Status != AppointmentStatus.Scheduled)
         {
             return (false, "Only scheduled appointments can be edited.");
+        }
+
+        var timeChanged = existing.StartTime != appointment.StartTime || existing.EndTime != appointment.EndTime;
+        var timeErrors = ClinicValidationService.ValidateAppointmentTimes(
+            appointment.StartTime, appointment.EndTime, requireFuture: timeChanged);
+        if (timeErrors.Count > 0)
+        {
+            return (false, string.Join(" ", timeErrors));
         }
 
         var patientExists = await db.Patients.AnyAsync(p => p.Id == appointment.PatientId);
@@ -124,6 +139,13 @@ public class AppointmentService(AppDbContext db)
         if (existing.Status != AppointmentStatus.Scheduled)
         {
             return (false, "Only scheduled appointments can be rescheduled.");
+        }
+
+        var timeErrors = ClinicValidationService.ValidateAppointmentTimes(
+            startTime, endTime, requireFuture: true);
+        if (timeErrors.Count > 0)
+        {
+            return (false, string.Join(" ", timeErrors));
         }
 
         existing.StartTime = startTime;
