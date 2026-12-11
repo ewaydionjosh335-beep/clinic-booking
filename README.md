@@ -38,16 +38,18 @@ A mobile-responsive clinic appointment booking web application built with ASP.NE
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
 - EF Core CLI tool: `dotnet tool install --global dotnet-ef`
 
-### 1. Restore & apply database migrations
+### 1. Clone, restore & apply database migrations
 
 ```powershell
+git clone https://github.com/ewaydionjosh335-beep/clinic-booking.git
+cd clinic-booking
 dotnet restore
 dotnet ef database update --project ClinicBooking.csproj
 ```
 
-### 2. Configure `dotnet user-secrets`
+### 2. Configure `dotnet user-secrets` (optional for startup, required for demo logins)
 
-Never commit passwords or SMTP credentials to `appsettings.json` or Git. Configure local secrets with `dotnet user-secrets` (passwords require at least 6 characters with uppercase, lowercase, number, and symbol):
+Never commit passwords or SMTP credentials to `appsettings.json` or Git. If omitted, the app still starts cleanly in `Development`, logs startup warnings skipping the seeded demo accounts, and allows registering a new Patient at `/Account/Register`. To enable the seeded demo accounts (passwords require at least 6 characters with uppercase, lowercase, number, and symbol):
 
 ```powershell
 # Demo accounts (skipped with a startup warning if omitted)
@@ -71,11 +73,14 @@ dotnet user-secrets set "Smtp:FromAddress" "noreply@clinic.example"
 # Run web app (Development mode seeds demo accounts + sample appointments once)
 dotnet run
 
+# Or run with HTTPS enabled
+dotnet run --launch-profile https
+
 # Run automated xUnit test suite
 dotnet test tests/ClinicBooking.Tests/ClinicBooking.Tests.csproj
 ```
 
-Open http://localhost:5291 (or https://localhost:7109).
+Open http://localhost:5291 (or https://localhost:7109 when using `--launch-profile https`).
 
 ## How to Run the Demo
 
