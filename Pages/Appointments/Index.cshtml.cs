@@ -31,10 +31,19 @@ public class IndexModel(AppointmentService appointmentService, DoctorService doc
 
     public async Task<IActionResult> OnPostCancelAsync(int id)
     {
-        var (success, error) = await appointmentService.CancelAsync(id);
-        TempData[success ? "StatusMessage" : "ErrorMessage"] = success
-            ? "Appointment cancelled."
-            : error;
+        var result = await appointmentService.CancelAsync(id);
+        if (result.Success)
+        {
+            TempData["StatusMessage"] = "Appointment cancelled.";
+            if (!string.IsNullOrEmpty(result.Warning))
+            {
+                TempData["WarningMessage"] = result.Warning;
+            }
+        }
+        else
+        {
+            TempData["ErrorMessage"] = result.Error;
+        }
 
         return RedirectToPage("./Index", new { Date = Date?.ToString("yyyy-MM-dd"), DoctorId, Status });
     }

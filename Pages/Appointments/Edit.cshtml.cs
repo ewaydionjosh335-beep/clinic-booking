@@ -80,6 +80,10 @@ public class EditModel(
         }
 
         TempData["StatusMessage"] = "Appointment updated.";
+        if (!string.IsNullOrEmpty(result.Warning))
+        {
+            TempData["WarningMessage"] = result.Warning;
+        }
         return RedirectToPage("./Details", new { id = Appointment.Id });
     }
 

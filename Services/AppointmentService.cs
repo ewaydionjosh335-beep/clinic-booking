@@ -6,9 +6,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ClinicBooking.Services;
 
-public record AppointmentResult(bool Success, string? Error = null, bool IsConflict = false);
+public record AppointmentResult(
+    bool Success,
+    string? Error = null,
+    bool IsConflict = false,
+    string? Warning = null);
 
-public class AppointmentService(AppDbContext db, AvailabilityService availability)
+public class AppointmentService(
+    AppDbContext db,
+    AvailabilityService availability,
+    IEmailService emailService,
+    ILogger<AppointmentService> logger)
 {
     public async Task<List<Appointment>> GetAllAsync(
         DateOnly? date = null,
@@ -59,7 +67,7 @@ public class AppointmentService(AppDbContext db, AvailabilityService availabilit
             return new AppointmentResult(false, string.Join(" ", timeErrors));
         }
 
-        return await ExecuteInWriteTransactionAsync(async () =>
+        var result = await ExecuteInWriteTransactionAsync(async () =>
         {
             var patientExists = await db.Patients.AnyAsync(p => p.Id == appointment.PatientId);
             if (!patientExists)
@@ -95,11 +103,21 @@ public class AppointmentService(AppDbContext db, AvailabilityService availabilit
             await db.SaveChangesAsync();
             return new AppointmentResult(true);
         });
+
+        if (!result.Success)
+        {
+            return result;
+        }
+
+        var warning = await TrySendNotificationAsync(appointment.Id, "booked");
+        return result with { Warning = warning };
     }
 
     public async Task<AppointmentResult> UpdateAsync(Appointment appointment)
     {
-        return await ExecuteInWriteTransactionAsync(async () =>
+        var timeChanged = false;
+
+        var result = await ExecuteInWriteTransactionAsync(async () =>
         {
             var existing = await db.Appointments.FindAsync(appointment.Id);
             if (existing is null)
@@ -112,7 +130,7 @@ public class AppointmentService(AppDbContext db, AvailabilityService availabilit
                 return new AppointmentResult(false, "Only scheduled appointments can be edited.");
             }
 
-            var timeChanged = existing.StartTime != appointment.StartTime || existing.EndTime != appointment.EndTime;
+            timeChanged = existing.StartTime != appointment.StartTime || existing.EndTime != appointment.EndTime;
             var timeErrors = ClinicValidationService.ValidateAppointmentTimes(
                 appointment.StartTime, appointment.EndTime, requireFuture: timeChanged);
             if (timeErrors.Count > 0)
@@ -157,6 +175,14 @@ public class AppointmentService(AppDbContext db, AvailabilityService availabilit
             await db.SaveChangesAsync();
             return new AppointmentResult(true);
         });
+
+        if (!result.Success || !timeChanged)
+        {
+            return result;
+        }
+
+        var warning = await TrySendNotificationAsync(appointment.Id, "rescheduled");
+        return result with { Warning = warning };
     }
 
     public async Task<AppointmentResult> RescheduleAsync(int id, DateTime startTime, DateTime endTime)
@@ -168,7 +194,7 @@ public class AppointmentService(AppDbContext db, AvailabilityService availabilit
             return new AppointmentResult(false, string.Join(" ", timeErrors));
         }
 
-        return await ExecuteInWriteTransactionAsync(async () =>
+        var result = await ExecuteInWriteTransactionAsync(async () =>
         {
             var existing = await db.Appointments.FindAsync(id);
             if (existing is null)
@@ -198,24 +224,34 @@ public class AppointmentService(AppDbContext db, AvailabilityService availabilit
             await db.SaveChangesAsync();
             return new AppointmentResult(true);
         });
+
+        if (!result.Success)
+        {
+            return result;
+        }
+
+        var warning = await TrySendNotificationAsync(id, "rescheduled");
+        return result with { Warning = warning };
     }
 
-    public async Task<(bool Success, string? Error)> CancelAsync(int id)
+    public async Task<AppointmentResult> CancelAsync(int id)
     {
         var existing = await db.Appointments.FindAsync(id);
         if (existing is null)
         {
-            return (false, "Appointment not found.");
+            return new AppointmentResult(false, "Appointment not found.");
         }
 
         if (existing.Status != AppointmentStatus.Scheduled)
         {
-            return (false, "Only scheduled appointments can be cancelled.");
+            return new AppointmentResult(false, "Only scheduled appointments can be cancelled.");
         }
 
         existing.Status = AppointmentStatus.Cancelled;
         await db.SaveChangesAsync();
-        return (true, null);
+
+        var warning = await TrySendNotificationAsync(id, "cancelled");
+        return new AppointmentResult(true, Warning: warning);
     }
 
     public async Task<(bool Success, string? Error)> CompleteAsync(int id)
@@ -234,6 +270,49 @@ public class AppointmentService(AppDbContext db, AvailabilityService availabilit
         existing.Status = AppointmentStatus.Completed;
         await db.SaveChangesAsync();
         return (true, null);
+    }
+
+    private async Task<string?> TrySendNotificationAsync(int appointmentId, string action)
+    {
+        var appointment = await GetByIdAsync(appointmentId);
+        if (appointment?.Patient is null || appointment.Doctor is null)
+        {
+            return null;
+        }
+
+        var patientName = $"{appointment.Patient.FirstName} {appointment.Patient.LastName}";
+        var subject = action switch
+        {
+            "booked" => "ClinicBooking: Appointment Confirmed",
+            "rescheduled" => "ClinicBooking: Appointment Rescheduled",
+            "cancelled" => "ClinicBooking: Appointment Cancelled",
+            _ => "ClinicBooking: Appointment Update"
+        };
+
+        var body = $"""
+            Hello {patientName},
+
+            Your clinic appointment has been {action}.
+
+            Doctor: {appointment.Doctor.FullName} ({appointment.Doctor.Specialization})
+            Date & Time: {appointment.StartTime:yyyy-MM-dd HH:mm} - {appointment.EndTime:HH:mm}
+            Reason: {appointment.Reason}
+            Status: {appointment.Status}
+
+            Thank you,
+            ClinicBooking
+            """;
+
+        try
+        {
+            await emailService.SendAsync(appointment.Patient.Email, patientName, subject, body);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to send {Action} email for appointment {AppointmentId}", action, appointmentId);
+            return $"The appointment was saved, but the {action} email notification could not be sent.";
+        }
     }
 
     private async Task<AppointmentResult> ExecuteInWriteTransactionAsync(Func<Task<AppointmentResult>> action)

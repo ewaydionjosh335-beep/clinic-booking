@@ -57,6 +57,10 @@ public class CreateModel(
         }
 
         TempData["StatusMessage"] = "Appointment booked.";
+        if (!string.IsNullOrEmpty(result.Warning))
+        {
+            TempData["WarningMessage"] = result.Warning;
+        }
         return RedirectToPage("./Index");
     }
 

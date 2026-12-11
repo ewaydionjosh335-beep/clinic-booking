@@ -77,6 +77,10 @@ public class RescheduleModel(
         }
 
         TempData["StatusMessage"] = "Appointment rescheduled.";
+        if (!string.IsNullOrEmpty(result.Warning))
+        {
+            TempData["WarningMessage"] = result.Warning;
+        }
         return RedirectToPage("./Details", new { id = Id });
     }
 }

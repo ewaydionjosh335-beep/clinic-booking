@@ -23,10 +23,19 @@ public class DetailsModel(AppointmentService appointmentService) : PageModel
 
     public async Task<IActionResult> OnPostCancelAsync(int id)
     {
-        var (success, error) = await appointmentService.CancelAsync(id);
-        TempData[success ? "StatusMessage" : "ErrorMessage"] = success
-            ? "Appointment cancelled."
-            : error;
+        var result = await appointmentService.CancelAsync(id);
+        if (result.Success)
+        {
+            TempData["StatusMessage"] = "Appointment cancelled.";
+            if (!string.IsNullOrEmpty(result.Warning))
+            {
+                TempData["WarningMessage"] = result.Warning;
+            }
+        }
+        else
+        {
+            TempData["ErrorMessage"] = result.Error;
+        }
 
         return RedirectToPage("./Details", new { id });
     }
