@@ -25,17 +25,17 @@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/ClinicBooking.styles.css" asp-append-version="true" />
 </head>
-<body>
+<body class="d-flex flex-column min-vh-100">
     <header>
-        <nav class="navbar navbar-expand-sm navbar-light bg-white border-bottom box-shadow mb-3">
+        <nav class="navbar navbar-expand-md navbar-light bg-white border-bottom box-shadow mb-3">
             <div class="container">
                 <a class="navbar-brand fw-semibold" asp-area="" asp-page="/Index">ClinicBooking</a>
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
                         aria-expanded="false" aria-label="Toggle navigation">
                     <span class="navbar-toggler-icon"></span>
                 </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
+                <div class="navbar-collapse collapse justify-content-between">
+                    <ul class="navbar-nav me-auto">
                         @if (isAuthenticated && isStaffOrAdmin)
                         {
                             <li class="nav-item">
@@ -73,16 +73,16 @@
                             </li>
                         }
                     </ul>
-                    <ul class="navbar-nav align-items-sm-center gap-sm-2">
+                    <ul class="navbar-nav navbar-auth-bar align-items-md-center gap-md-2 flex-shrink-0">
                         @if (isAuthenticated)
                         {
-                            <li class="nav-item d-flex align-items-center gap-1">
+                            <li class="nav-item d-flex align-items-center gap-2 py-1 py-md-0">
                                 <span class="badge bg-light text-dark border">@roleLabel</span>
-                                <span class="navbar-text small">@User.Identity?.Name</span>
+                                <span class="navbar-text small text-break py-0 d-md-none d-lg-inline">@User.Identity?.Name</span>
                             </li>
                             <li class="nav-item">
-                                <form method="post" asp-area="" asp-page="/Account/Logout" class="d-inline">
-                                    <button type="submit" class="btn btn-outline-secondary btn-sm">Logout</button>
+                                <form method="post" asp-area="" asp-page="/Account/Logout" class="d-md-inline">
+                                    <button type="submit" class="btn btn-outline-secondary btn-sm text-nowrap">Logout</button>
                                 </form>
                             </li>
                         }
@@ -100,8 +100,8 @@
             </div>
         </nav>
     </header>
-    <div class="container">
-        <main role="main" class="pb-3">
+    <div class="container flex-grow-1">
+        <main role="main" class="pb-4">
             @if (TempData["StatusMessage"] is string statusMessage)
             {
                 <div class="alert alert-success alert-dismissible fade show" role="alert">
@@ -128,8 +128,8 @@
         </main>
     </div>
 
-    <footer class="border-top footer text-muted">
-        <div class="container">
+    <footer class="border-top footer text-muted mt-auto py-3">
+        <div class="container small">
             &copy; 2026 - ClinicBooking &middot; Demo app (fake data only)
         </div>
     </footer>

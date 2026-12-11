@@ -31,16 +31,16 @@
                         Signed in as <strong>@User.Identity?.Name</strong> (@currentRole).
                         If you need different access, sign out and use an authorized account or contact clinic staff.
                     </p>
-                    <div class="d-flex flex-wrap gap-2">
+                    <div class="form-actions">
                         <a asp-page="/Index" class="btn btn-primary">Go to My Dashboard</a>
-                        <form method="post" asp-page="/Account/Logout" class="d-inline">
+                        <form method="post" asp-page="/Account/Logout" class="d-md-inline">
                             <button type="submit" class="btn btn-outline-secondary">Sign Out &amp; Switch Account</button>
                         </form>
                     </div>
                 }
                 else
                 {
-                    <div class="d-flex flex-wrap gap-2 mt-3">
+                    <div class="form-actions mt-3">
                         <a asp-page="/Account/Login" class="btn btn-primary">Sign In</a>
                     </div>
                 }

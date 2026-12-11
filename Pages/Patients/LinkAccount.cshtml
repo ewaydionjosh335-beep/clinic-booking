@@ -35,7 +35,9 @@ else
                             <input asp-for="NewPassword" class="form-control" autocomplete="new-password" />
                             <span asp-validation-for="NewPassword" class="text-danger"></span>
                         </div>
-                        <button type="submit" class="btn btn-primary">Create &amp; Link Login</button>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary">Create &amp; Link Login</button>
+                        </div>
                     </form>
                 </div>
             </div>
@@ -54,14 +56,16 @@ else
                             <input asp-for="ExistingUserEmail" type="email" class="form-control" />
                             <span asp-validation-for="ExistingUserEmail" class="text-danger"></span>
                         </div>
-                        <button type="submit" class="btn btn-outline-primary">Link Existing Account</button>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-outline-primary">Link Existing Account</button>
+                        </div>
                     </form>
                 </div>
             </div>
         </div>
     </div>
 
-    <div class="mt-3">
+    <div class="mt-3 form-actions">
         <a asp-page="./Details" asp-route-id="@Model.Patient.Id" class="btn btn-secondary">Back to Details</a>
     </div>
 }

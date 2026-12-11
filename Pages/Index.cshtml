@@ -7,12 +7,12 @@
 
 @if (Model.IsStaffOrAdmin)
 {
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div class="page-header mb-4">
         <div>
             <h1 class="mb-1">@(Model.IsAdmin ? "Admin Dashboard" : "Staff Dashboard")</h1>
             <p class="text-muted mb-0">@Model.Today.ToString("dddd, MMMM d, yyyy")</p>
         </div>
-        <div class="d-flex flex-wrap gap-2">
+        <div class="page-actions">
             <a asp-page="/Appointments/Create" class="btn btn-primary">Book Appointment</a>
             <a asp-page="/Patients/Create" class="btn btn-outline-secondary">Add Patient</a>
             @if (Model.IsAdmin)
@@ -66,9 +66,11 @@
         }
     </div>
 
-    <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="page-header mb-3">
         <h2 class="h4 mb-0">Today's Schedule</h2>
-        <a asp-page="/Appointments/Index" class="btn btn-sm btn-outline-primary">All Appointments</a>
+        <div class="page-actions">
+            <a asp-page="/Appointments/Index" class="btn btn-sm btn-outline-primary">All Appointments</a>
+        </div>
     </div>
 
     @if (Model.TodaysAppointments.Count == 0)
@@ -76,14 +78,16 @@
         <div class="card">
             <div class="card-body text-center py-5">
                 <p class="text-muted mb-3">No appointments scheduled for today.</p>
-                <a asp-page="/Appointments/Create" class="btn btn-primary">Book an Appointment</a>
+                <div class="form-actions justify-content-md-center">
+                    <a asp-page="/Appointments/Create" class="btn btn-primary">Book an Appointment</a>
+                </div>
             </div>
         </div>
     }
     else
     {
         <div class="table-responsive">
-            <table class="table table-striped align-middle">
+            <table class="table table-striped align-middle responsive-cards">
                 <thead>
                     <tr>
                         <th>Time</th>
@@ -106,19 +110,19 @@
                         };
 
                         <tr>
-                            <td class="text-nowrap">@appt.StartTime.ToString("HH:mm") – @appt.EndTime.ToString("HH:mm")</td>
-                            <td>@appt.Patient?.FirstName @appt.Patient?.LastName</td>
-                            <td>@appt.Doctor?.FullName</td>
-                            <td>@appt.Reason</td>
-                            <td><span class="badge @badgeClass">@appt.Status</span></td>
-                            <td class="text-end text-nowrap">
+                            <td data-label="Time" class="text-nowrap">@appt.StartTime.ToString("HH:mm") – @appt.EndTime.ToString("HH:mm")</td>
+                            <td data-label="Patient">@appt.Patient?.FirstName @appt.Patient?.LastName</td>
+                            <td data-label="Doctor">@appt.Doctor?.FullName</td>
+                            <td data-label="Reason">@appt.Reason</td>
+                            <td data-label="Status"><span class="badge @badgeClass">@appt.Status</span></td>
+                            <td class="text-end text-nowrap actions-cell">
                                 <a asp-page="/Appointments/Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-secondary">View</a>
                                 @if (appt.Status == AppointmentStatus.Scheduled)
                                 {
-                                    <form method="post" asp-page-handler="Complete" asp-route-id="@appt.Id" class="d-inline">
+                                    <form method="post" asp-page-handler="Complete" asp-route-id="@appt.Id" class="d-md-inline">
                                         <button type="submit" class="btn btn-sm btn-outline-success">Complete</button>
                                     </form>
-                                    <form method="post" asp-page-handler="Cancel" asp-route-id="@appt.Id" class="d-inline"
+                                    <form method="post" asp-page-handler="Cancel" asp-route-id="@appt.Id" class="d-md-inline"
                                           onsubmit="return confirm('Cancel this appointment?');">
                                         <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
                                     </form>
@@ -139,12 +143,12 @@ else if (Model.OwnPatient is null)
 }
 else
 {
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div class="page-header mb-4">
         <div>
             <h1 class="mb-1">Welcome, @Model.OwnPatient.FirstName</h1>
             <p class="text-muted mb-0">@Model.Today.ToString("dddd, MMMM d, yyyy")</p>
         </div>
-        <div class="d-flex flex-wrap gap-2">
+        <div class="page-actions">
             <a asp-page="/Appointments/Create" class="btn btn-primary">Book Appointment</a>
             <a asp-page="/Patients/Details" asp-route-id="@Model.OwnPatient.Id" class="btn btn-outline-secondary">My Profile</a>
         </div>
@@ -179,9 +183,11 @@ else
         </div>
     </div>
 
-    <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="page-header mb-3">
         <h2 class="h4 mb-0">Upcoming Appointments</h2>
-        <a asp-page="/Appointments/Create" class="btn btn-sm btn-primary">Book Appointment</a>
+        <div class="page-actions">
+            <a asp-page="/Appointments/Create" class="btn btn-sm btn-primary">Book Appointment</a>
+        </div>
     </div>
 
     @if (Model.UpcomingAppointments.Count == 0)
@@ -189,14 +195,16 @@ else
         <div class="card mb-4">
             <div class="card-body text-center py-4">
                 <p class="text-muted mb-3">You have no upcoming appointments.</p>
-                <a asp-page="/Appointments/Create" class="btn btn-primary">Book Appointment</a>
+                <div class="form-actions justify-content-md-center">
+                    <a asp-page="/Appointments/Create" class="btn btn-primary">Book Appointment</a>
+                </div>
             </div>
         </div>
     }
     else
     {
         <div class="table-responsive mb-4">
-            <table class="table table-striped align-middle">
+            <table class="table table-striped align-middle responsive-cards">
                 <thead>
                     <tr>
                         <th>Date &amp; Time</th>
@@ -210,14 +218,14 @@ else
                     @foreach (var appt in Model.UpcomingAppointments)
                     {
                         <tr>
-                            <td class="text-nowrap">@appt.StartTime.ToString("yyyy-MM-dd HH:mm") – @appt.EndTime.ToString("HH:mm")</td>
-                            <td>@appt.Doctor?.FullName</td>
-                            <td>@appt.Reason</td>
-                            <td><span class="badge bg-primary">@appt.Status</span></td>
-                            <td class="text-end text-nowrap">
+                            <td data-label="Date &amp; Time" class="text-nowrap">@appt.StartTime.ToString("yyyy-MM-dd HH:mm") – @appt.EndTime.ToString("HH:mm")</td>
+                            <td data-label="Doctor">@appt.Doctor?.FullName</td>
+                            <td data-label="Reason">@appt.Reason</td>
+                            <td data-label="Status"><span class="badge bg-primary">@appt.Status</span></td>
+                            <td class="text-end text-nowrap actions-cell">
                                 <a asp-page="/Appointments/Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-secondary">View</a>
                                 <a asp-page="/Appointments/Reschedule" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-info">Reschedule</a>
-                                <form method="post" asp-page-handler="Cancel" asp-route-id="@appt.Id" class="d-inline"
+                                <form method="post" asp-page-handler="Cancel" asp-route-id="@appt.Id" class="d-md-inline"
                                       onsubmit="return confirm('Cancel this appointment?');">
                                     <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
                                 </form>
@@ -237,7 +245,7 @@ else
     else
     {
         <div class="table-responsive">
-            <table class="table table-striped align-middle">
+            <table class="table table-striped align-middle responsive-cards">
                 <thead>
                     <tr>
                         <th>Date &amp; Time</th>
@@ -258,11 +266,11 @@ else
                         };
 
                         <tr>
-                            <td class="text-nowrap">@appt.StartTime.ToString("yyyy-MM-dd HH:mm") – @appt.EndTime.ToString("HH:mm")</td>
-                            <td>@appt.Doctor?.FullName</td>
-                            <td>@appt.Reason</td>
-                            <td><span class="badge @badgeClass">@appt.Status</span></td>
-                            <td class="text-end text-nowrap">
+                            <td data-label="Date &amp; Time" class="text-nowrap">@appt.StartTime.ToString("yyyy-MM-dd HH:mm") – @appt.EndTime.ToString("HH:mm")</td>
+                            <td data-label="Doctor">@appt.Doctor?.FullName</td>
+                            <td data-label="Reason">@appt.Reason</td>
+                            <td data-label="Status"><span class="badge @badgeClass">@appt.Status</span></td>
+                            <td class="text-end text-nowrap actions-cell">
                                 <a asp-page="/Appointments/Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-secondary">View</a>
                             </td>
                         </tr>

@@ -1,5 +1,6 @@
 html {
   font-size: 14px;
+  overflow-x: clip;
 }
 
 @media (min-width: 768px) {
@@ -8,17 +9,13 @@ html {
   }
 }
 
-.btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
-  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
-}
-
-html {
-  position: relative;
-  min-height: 100%;
-}
-
 body {
-  margin-bottom: 60px;
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+.btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-select:focus, .form-check-input:focus {
+  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
 }
 
 .form-floating > .form-control-plaintext::placeholder, .form-floating > .form-control::placeholder {
@@ -32,4 +29,175 @@ body {
 
 .validation-summary-valid {
   display: none;
+}
+
+dd, code, .alert, .card-body {
+  overflow-wrap: anywhere;
+}
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.page-actions,
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* Mobile-first responsive rules (< 768px, designed for 360px+) */
+@media (max-width: 767.98px) {
+  .navbar-toggler {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .navbar-nav .nav-link {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+
+  .navbar-auth-bar {
+    padding-top: 0.5rem;
+    margin-top: 0.5rem;
+    border-top: 1px solid var(--bs-border-color);
+    gap: 0.5rem;
+  }
+
+  .navbar-auth-bar form,
+  .navbar-auth-bar .btn {
+    width: 100%;
+  }
+
+  .form-control,
+  .form-select {
+    min-height: 44px;
+    width: 100%;
+  }
+
+  .form-check {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding-left: 0;
+  }
+
+  .form-check .form-check-input {
+    margin-left: 0;
+    margin-top: 0;
+    width: 1.25rem;
+    height: 1.25rem;
+    flex-shrink: 0;
+  }
+
+  .btn {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .alert-dismissible .btn-close {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0.75rem;
+  }
+
+  .page-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .page-actions,
+  .form-actions {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .page-actions > .btn,
+  .page-actions > form,
+  .page-actions > form > .btn,
+  .form-actions > .btn,
+  .form-actions > form,
+  .form-actions > form > .btn {
+    width: 100%;
+  }
+
+  .table-responsive:has(table.responsive-cards) {
+    overflow-x: visible;
+  }
+
+  table.responsive-cards,
+  table.responsive-cards tbody,
+  table.responsive-cards tr,
+  table.responsive-cards td {
+    display: block;
+    width: 100%;
+  }
+
+  table.responsive-cards thead {
+    display: none;
+  }
+
+  table.responsive-cards tbody tr {
+    background-color: #fff;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0.5rem;
+    margin-bottom: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  }
+
+  table.responsive-cards.table-striped > tbody > tr:nth-of-type(odd) > * {
+    --bs-table-bg-type: transparent;
+    box-shadow: none;
+  }
+
+  table.responsive-cards td {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.45rem 0;
+    border: 0;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+    text-align: right;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+
+  table.responsive-cards td::before {
+    content: attr(data-label);
+    font-weight: 600;
+    color: var(--bs-secondary-color);
+    text-align: left;
+    flex-shrink: 0;
+  }
+
+  table.responsive-cards td.actions-cell {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+    border-bottom: 0;
+    padding-top: 0.65rem;
+    padding-bottom: 0.25rem;
+  }
+
+  table.responsive-cards td.actions-cell::before {
+    display: none;
+  }
+
+  table.responsive-cards td.actions-cell > .btn,
+  table.responsive-cards td.actions-cell > form,
+  table.responsive-cards td.actions-cell > form > .btn {
+    display: flex;
+    width: 100%;
+  }
 }

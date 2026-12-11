@@ -5,34 +5,38 @@
     ViewData["Title"] = "Appointments";
 }
 
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h1 class="mb-0">Appointments</h1>
-    <a asp-page="./Create" class="btn btn-primary">Book Appointment</a>
+<div class="page-header mb-3">
+    <h1 class="mb-0">@(User.IsStaffOrAdmin() ? "Appointments" : "My Appointments")</h1>
+    <div class="page-actions">
+        <a asp-page="./Create" class="btn btn-primary">Book Appointment</a>
+    </div>
 </div>
 
 <form method="get" class="row g-2 align-items-end mb-3">
-    <div class="col-sm-6 col-md-3">
+    <div class="col-12 col-md-3">
         <label asp-for="Date" class="form-label">Date</label>
         <input asp-for="Date" asp-format="{0:yyyy-MM-dd}" type="date" class="form-control" />
     </div>
-    <div class="col-sm-6 col-md-3">
+    <div class="col-12 col-md-3">
         <label asp-for="DoctorId" class="form-label">Doctor</label>
         <select asp-for="DoctorId" asp-items="Model.DoctorOptions" class="form-select">
             <option value="">All Doctors</option>
         </select>
     </div>
-    <div class="col-sm-6 col-md-3">
+    <div class="col-12 col-md-3">
         <label asp-for="Status" class="form-label">Status</label>
         <select asp-for="Status" asp-items="Html.GetEnumSelectList<AppointmentStatus>()" class="form-select">
             <option value="">All Statuses</option>
         </select>
     </div>
-    <div class="col-sm-6 col-md-3">
-        <button type="submit" class="btn btn-outline-primary">Filter</button>
-        @if (Model.HasFilters)
-        {
-            <a asp-page="./Index" class="btn btn-outline-secondary">Clear</a>
-        }
+    <div class="col-12 col-md-3">
+        <div class="form-actions">
+            <button type="submit" class="btn btn-outline-primary">Filter</button>
+            @if (Model.HasFilters)
+            {
+                <a asp-page="./Index" class="btn btn-outline-secondary">Clear</a>
+            }
+        </div>
     </div>
 </form>
 
@@ -47,7 +51,7 @@
 else
 {
     <div class="table-responsive">
-        <table class="table table-striped align-middle">
+        <table class="table table-striped align-middle responsive-cards">
             <thead>
                 <tr>
                     <th>Date &amp; Time</th>
@@ -70,14 +74,14 @@ else
                     };
 
                     <tr>
-                        <td class="text-nowrap">
+                        <td data-label="Date &amp; Time" class="text-nowrap">
                             @appt.StartTime.ToString("yyyy-MM-dd HH:mm") – @appt.EndTime.ToString("HH:mm")
                         </td>
-                        <td>@appt.Patient?.FirstName @appt.Patient?.LastName</td>
-                        <td>@appt.Doctor?.FullName</td>
-                        <td>@appt.Reason</td>
-                        <td><span class="badge @badgeClass">@appt.Status</span></td>
-                        <td class="text-end text-nowrap">
+                        <td data-label="Patient">@appt.Patient?.FirstName @appt.Patient?.LastName</td>
+                        <td data-label="Doctor">@appt.Doctor?.FullName</td>
+                        <td data-label="Reason">@appt.Reason</td>
+                        <td data-label="Status"><span class="badge @badgeClass">@appt.Status</span></td>
+                        <td class="text-end text-lg-nowrap actions-cell">
                             <a asp-page="./Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-secondary">View</a>
                             @if (appt.Status == AppointmentStatus.Scheduled)
                             {
@@ -98,7 +102,7 @@ else
                                           asp-route-Date="@Model.Date?.ToString("yyyy-MM-dd")"
                                           asp-route-DoctorId="@Model.DoctorId"
                                           asp-route-Status="@Model.Status"
-                                          class="d-inline">
+                                          class="d-md-inline">
                                         <button type="submit" class="btn btn-sm btn-outline-success">Complete</button>
                                     </form>
                                 }
@@ -108,7 +112,7 @@ else
                                           asp-route-Date="@Model.Date?.ToString("yyyy-MM-dd")"
                                           asp-route-DoctorId="@Model.DoctorId"
                                           asp-route-Status="@Model.Status"
-                                          class="d-inline"
+                                          class="d-md-inline"
                                           onsubmit="return confirm('Cancel this appointment?');">
                                         <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
                                     </form>
