@@ -1,0 +1,64 @@
+@page
+@model ClinicBooking.Pages.Staff.IndexModel
+@{
+    ViewData["Title"] = "Staff Accounts";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="mb-0">Staff Accounts</h1>
+    <a asp-page="./Create" class="btn btn-primary">Add Staff Account</a>
+</div>
+
+@if (Model.StaffAccounts.Count == 0)
+{
+    <div class="alert alert-info">
+        No staff accounts yet. Create one to grant clinic staff access.
+    </div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr>
+                    <th>Email</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var account in Model.StaffAccounts)
+                {
+                    <tr>
+                        <td>@account.Email</td>
+                        <td>
+                            @if (account.IsActive)
+                            {
+                                <span class="badge bg-success">Active</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary">Deactivated</span>
+                            }
+                        </td>
+                        <td class="text-end text-nowrap">
+                            @if (account.IsActive)
+                            {
+                                <form method="post" asp-page-handler="Deactivate" asp-route-id="@account.Id" class="d-inline"
+                                      onsubmit="return confirm('Deactivate this staff account? They will no longer be able to sign in.');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Deactivate</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <form method="post" asp-page-handler="Reactivate" asp-route-id="@account.Id" class="d-inline">
+                                    <button type="submit" class="btn btn-sm btn-outline-success">Reactivate</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

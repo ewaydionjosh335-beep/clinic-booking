@@ -1,0 +1,10 @@
+@page
+@model ClinicBooking.Pages.Account.ProfileModel
+@{
+    ViewData["Title"] = "My Profile";
+}
+
+<div class="alert alert-warning mt-3" role="alert">
+    Your login account is not yet linked to a clinic patient profile. Please contact clinic staff for assistance.
+</div>
+<a asp-page="/Index" class="btn btn-secondary">Back to Dashboard</a>

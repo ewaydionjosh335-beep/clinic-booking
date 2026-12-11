@@ -1,12 +1,50 @@
 @page
+@using ClinicBooking.Models
 @using Microsoft.AspNetCore.Authorization
 @attribute [AllowAnonymous]
 @{
     ViewData["Title"] = "Access Denied";
+    var returnUrl = HttpContext.Request.Query["ReturnUrl"].ToString();
+    var showReturnUrl = !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl);
+    var isAuthenticated = User.Identity?.IsAuthenticated == true;
+    var currentRole = User.IsInRole(Roles.Admin) ? Roles.Admin
+        : User.IsInRole(Roles.Staff) ? Roles.Staff
+        : User.IsInRole(Roles.Patient) ? Roles.Patient
+        : "Signed-in user";
 }
 
-<div class="alert alert-danger mt-3" role="alert">
-    <h1 class="h4">Access Denied</h1>
-    <p class="mb-0">You do not have permission to view this page.</p>
+<div class="row justify-content-center mt-4">
+    <div class="col-md-7 col-lg-6">
+        <div class="card border-danger">
+            <div class="card-body p-4">
+                <h1 class="h4 text-danger mb-2">Access Denied</h1>
+                <p class="mb-2">
+                    Your account does not have permission to open this page.
+                </p>
+                @if (showReturnUrl)
+                {
+                    <p class="text-muted small mb-2">Requested page: <code>@returnUrl</code></p>
+                }
+                @if (isAuthenticated)
+                {
+                    <p class="text-muted small mb-3">
+                        Signed in as <strong>@User.Identity?.Name</strong> (@currentRole).
+                        If you need different access, sign out and use an authorized account or contact clinic staff.
+                    </p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a asp-page="/Index" class="btn btn-primary">Go to My Dashboard</a>
+                        <form method="post" asp-page="/Account/Logout" class="d-inline">
+                            <button type="submit" class="btn btn-outline-secondary">Sign Out &amp; Switch Account</button>
+                        </form>
+                    </div>
+                }
+                else
+                {
+                    <div class="d-flex flex-wrap gap-2 mt-3">
+                        <a asp-page="/Account/Login" class="btn btn-primary">Sign In</a>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
 </div>
-<a asp-page="/Index" class="btn btn-secondary">Back to Dashboard</a>

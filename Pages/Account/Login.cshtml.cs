@@ -7,7 +7,9 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace ClinicBooking.Pages.Account;
 
 [AllowAnonymous]
-public class LoginModel(SignInManager<IdentityUser> signInManager) : PageModel
+public class LoginModel(
+    SignInManager<IdentityUser> signInManager,
+    UserManager<IdentityUser> userManager) : PageModel
 {
     [BindProperty]
     public LoginInput Input { get; set; } = new();
@@ -57,9 +59,13 @@ public class LoginModel(SignInManager<IdentityUser> signInManager) : PageModel
 
         if (result.IsLockedOut)
         {
+            var user = await userManager.FindByEmailAsync(Input.Email.Trim());
+            var isDeactivated = user?.LockoutEnd is DateTimeOffset end && end > DateTimeOffset.UtcNow.AddYears(10);
             ModelState.AddModelError(
                 string.Empty,
-                "This account is locked due to too many failed login attempts. Please try again later.");
+                isDeactivated
+                    ? "This account has been deactivated. Please contact an administrator."
+                    : "This account is locked due to too many failed login attempts. Please try again later.");
             return Page();
         }
 

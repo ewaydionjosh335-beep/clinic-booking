@@ -1,9 +1,18 @@
-﻿@{
+﻿@using ClinicBooking.Models
+@{
     var currentPage = ViewContext.RouteData.Values["page"]?.ToString() ?? string.Empty;
-    string NavClass(string prefix) =>
-        prefix == "/Index"
-            ? (currentPage == "/Index" ? "nav-link active fw-semibold" : "nav-link")
-            : (currentPage.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? "nav-link active fw-semibold" : "nav-link");
+    var isAuthenticated = User.Identity?.IsAuthenticated == true;
+    var isAdmin = User.IsInRole(Roles.Admin);
+    var isStaffOrAdmin = User.IsStaffOrAdmin();
+    var roleLabel = isAdmin ? Roles.Admin : User.IsInRole(Roles.Staff) ? Roles.Staff : Roles.Patient;
+
+    string NavClass(string prefix, bool exact = false)
+    {
+        var active = exact
+            ? string.Equals(currentPage, prefix, StringComparison.OrdinalIgnoreCase)
+            : currentPage.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+        return active ? "nav-link active fw-semibold" : "nav-link";
+    }
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -27,10 +36,10 @@
                 </button>
                 <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
                     <ul class="navbar-nav flex-grow-1">
-                        @if (User.Identity?.IsAuthenticated == true)
+                        @if (isAuthenticated && isStaffOrAdmin)
                         {
                             <li class="nav-item">
-                                <a class="@NavClass("/Index")" asp-area="" asp-page="/Index">Dashboard</a>
+                                <a class="@NavClass("/Index", exact: true)" asp-area="" asp-page="/Index">Dashboard</a>
                             </li>
                             <li class="nav-item">
                                 <a class="@NavClass("/Appointments")" asp-area="" asp-page="/Appointments/Index">Appointments</a>
@@ -41,13 +50,35 @@
                             <li class="nav-item">
                                 <a class="@NavClass("/Doctors")" asp-area="" asp-page="/Doctors/Index">Doctors</a>
                             </li>
+                            @if (isAdmin)
+                            {
+                                <li class="nav-item">
+                                    <a class="@NavClass("/Staff")" asp-area="" asp-page="/Staff/Index">Staff</a>
+                                </li>
+                            }
                         }
-                    </ul>
-                    <ul class="navbar-nav align-items-sm-center">
-                        @if (User.Identity?.IsAuthenticated == true)
+                        else if (isAuthenticated)
                         {
                             <li class="nav-item">
-                                <span class="navbar-text small me-2">@User.Identity.Name</span>
+                                <a class="@NavClass("/Index", exact: true)" asp-area="" asp-page="/Index">Dashboard</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="@NavClass("/Appointments/Index", exact: true)" asp-area="" asp-page="/Appointments/Index">My Appointments</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="@NavClass("/Appointments/Create", exact: true)" asp-area="" asp-page="/Appointments/Create">Book Appointment</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="@NavClass("/Patients")" asp-area="" asp-page="/Account/Profile">My Profile</a>
+                            </li>
+                        }
+                    </ul>
+                    <ul class="navbar-nav align-items-sm-center gap-sm-2">
+                        @if (isAuthenticated)
+                        {
+                            <li class="nav-item d-flex align-items-center gap-1">
+                                <span class="badge bg-light text-dark border">@roleLabel</span>
+                                <span class="navbar-text small">@User.Identity?.Name</span>
                             </li>
                             <li class="nav-item">
                                 <form method="post" asp-area="" asp-page="/Account/Logout" class="d-inline">
@@ -58,10 +89,10 @@
                         else
                         {
                             <li class="nav-item">
-                                <a class="@NavClass("/Account/Login")" asp-area="" asp-page="/Account/Login">Login</a>
+                                <a class="@NavClass("/Account/Login", exact: true)" asp-area="" asp-page="/Account/Login">Login</a>
                             </li>
                             <li class="nav-item">
-                                <a class="@NavClass("/Account/Register")" asp-area="" asp-page="/Account/Register">Register</a>
+                                <a class="@NavClass("/Account/Register", exact: true)" asp-area="" asp-page="/Account/Register">Register</a>
                             </li>
                         }
                     </ul>

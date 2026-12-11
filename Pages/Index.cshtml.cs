@@ -8,18 +8,28 @@ namespace ClinicBooking.Pages;
 public class IndexModel(
     AppointmentService appointmentService,
     PatientService patientService,
-    DoctorService doctorService) : PageModel
+    DoctorService doctorService,
+    StaffService staffService) : PageModel
 {
     public DateOnly Today { get; private set; }
+    public bool IsAdmin { get; private set; }
+    public bool IsStaffOrAdmin { get; private set; }
+
+    // Admin / Staff dashboard data
     public List<Appointment> TodaysAppointments { get; private set; } = [];
     public int PatientCount { get; private set; }
     public int ActiveDoctorCount { get; private set; }
-    public int? OwnPatientId { get; private set; }
-    public bool IsStaffOrAdmin { get; private set; }
+    public int ActiveStaffCount { get; private set; }
+
+    // Patient dashboard data
+    public Patient? OwnPatient { get; private set; }
+    public List<Appointment> UpcomingAppointments { get; private set; } = [];
+    public List<Appointment> HistoryAppointments { get; private set; } = [];
 
     public async Task OnGetAsync()
     {
         Today = DateOnly.FromDateTime(DateTime.Today);
+        IsAdmin = User.IsInRole(Roles.Admin);
         IsStaffOrAdmin = User.IsStaffOrAdmin();
 
         if (IsStaffOrAdmin)
@@ -27,16 +37,30 @@ public class IndexModel(
             TodaysAppointments = await appointmentService.GetAllAsync(date: Today);
             PatientCount = (await patientService.GetAllAsync()).Count;
             ActiveDoctorCount = (await doctorService.GetActiveAsync()).Count;
+            if (IsAdmin)
+            {
+                ActiveStaffCount = await staffService.GetActiveCountAsync();
+            }
             return;
         }
 
         var userId = User.GetUserId();
-        var ownPatient = userId is null ? null : await patientService.GetByUserIdAsync(userId);
-        if (ownPatient is not null)
+        OwnPatient = userId is null ? null : await patientService.GetByUserIdAsync(userId);
+        if (OwnPatient is null)
         {
-            OwnPatientId = ownPatient.Id;
-            TodaysAppointments = await appointmentService.GetAllAsync(date: Today, patientId: ownPatient.Id);
+            return;
         }
+
+        var allOwn = await appointmentService.GetAllAsync(patientId: OwnPatient.Id);
+        var now = DateTime.Now;
+        UpcomingAppointments = allOwn
+            .Where(a => a.Status == AppointmentStatus.Scheduled && a.StartTime > now)
+            .OrderBy(a => a.StartTime)
+            .ToList();
+        HistoryAppointments = allOwn
+            .Where(a => a.Status != AppointmentStatus.Scheduled || a.StartTime <= now)
+            .OrderByDescending(a => a.StartTime)
+            .ToList();
     }
 
     public async Task<IActionResult> OnPostCompleteAsync(int id)
