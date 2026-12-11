@@ -27,18 +27,21 @@
                 </button>
                 <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
                     <ul class="navbar-nav flex-grow-1">
-                        <li class="nav-item">
-                            <a class="@NavClass("/Index")" asp-area="" asp-page="/Index">Dashboard</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="@NavClass("/Appointments")" asp-area="" asp-page="/Appointments/Index">Appointments</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="@NavClass("/Patients")" asp-area="" asp-page="/Patients/Index">Patients</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="@NavClass("/Doctors")" asp-area="" asp-page="/Doctors/Index">Doctors</a>
-                        </li>
+                        @if (User.Identity?.IsAuthenticated == true)
+                        {
+                            <li class="nav-item">
+                                <a class="@NavClass("/Index")" asp-area="" asp-page="/Index">Dashboard</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="@NavClass("/Appointments")" asp-area="" asp-page="/Appointments/Index">Appointments</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="@NavClass("/Patients")" asp-area="" asp-page="/Patients/Index">Patients</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="@NavClass("/Doctors")" asp-area="" asp-page="/Doctors/Index">Doctors</a>
+                            </li>
+                        }
                     </ul>
                     <ul class="navbar-nav align-items-sm-center">
                         @if (User.Identity?.IsAuthenticated == true)
