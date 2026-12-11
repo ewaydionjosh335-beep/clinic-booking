@@ -1,0 +1,28 @@
+using ClinicBooking.Models;
+using ClinicBooking.Services;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+
+namespace ClinicBooking.Pages.Doctors;
+
+public class CreateModel(DoctorService doctorService) : PageModel
+{
+    [BindProperty]
+    public Doctor Doctor { get; set; } = new();
+
+    public void OnGet()
+    {
+    }
+
+    public async Task<IActionResult> OnPostAsync()
+    {
+        if (!ModelState.IsValid)
+        {
+            return Page();
+        }
+
+        await doctorService.CreateAsync(Doctor);
+        TempData["StatusMessage"] = $"Doctor {Doctor.FullName} created.";
+        return RedirectToPage("./Index");
+    }
+}
