@@ -99,11 +99,25 @@ Suggested walkthrough:
 
 ## Screenshots
 
-> Replace the placeholders below with actual screenshots captured from your local run.
+### Admin Dashboard
+![Admin Dashboard](docs/screenshots/admin-dashboard.png)
+*Admin overview with today's schedule, four clinic stat cards, and quick actions including doctor and staff management.*
 
-- **Login & Registration (Desktop / 360px Mobile):** `![Login](docs/screenshots/login.png)`
-- **Admin Dashboard (Today's Schedule):** `![Admin Dashboard](docs/screenshots/admin-dashboard.png)`
-- **Patient Dashboard (Upcoming & History):** `![Patient Dashboard](docs/screenshots/patient-dashboard.png)`
-- **Conflict Warning & Available Slots:** `![Conflict and Available Slots](docs/screenshots/conflict-slots.png)`
-- **Mobile 360px Stacked Card View:** `![Mobile Cards](docs/screenshots/mobile-360px.png)`
-- **Friendly Access Denied Page:** `![Access Denied](docs/screenshots/access-denied.png)`
+### Staff Dashboard
+![Staff Dashboard](docs/screenshots/staff-dashboard.png)
+*Staff view with today's schedule, three operational stat cards, read-only doctor access, and admin-only navigation hidden.*
+
+### Patient Dashboard
+![Patient Dashboard](docs/screenshots/patient-dashboard.png)
+*Patient portal showing upcoming appointments with reschedule/cancel actions, appointment history, and profile summary.*
+
+### Blocked Double Booking & Available Slots
+![Blocked Double Booking](docs/screenshots/blocked-double-booking.png)
+*Overlapping booking blocked inside a SQLite transaction without exposing other patients' details, displaying remaining open slots for that doctor.*
+
+### Mobile Views (360px Width)
+| Patient Dashboard (360px) | Appointments Stacked Cards (360px) |
+|---|---|
+| ![Mobile Patient Dashboard](docs/screenshots/mobile-patient-dashboard-360px.png) | ![Mobile Appointments](docs/screenshots/mobile-appointments-360px.png) |
+
+*Mobile-first 360px layout with collapsible navigation, full-width touch targets, and stacked card tables with zero horizontal scrolling.*
