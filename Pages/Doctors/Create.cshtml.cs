@@ -1,10 +1,12 @@
 using ClinicBooking.Models;
 using ClinicBooking.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace ClinicBooking.Pages.Doctors;
 
+[Authorize(Roles = Roles.Admin)]
 public class CreateModel(DoctorService doctorService) : PageModel
 {
     [BindProperty]

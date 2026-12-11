@@ -5,7 +5,9 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace ClinicBooking.Pages.Appointments;
 
-public class DetailsModel(AppointmentService appointmentService) : PageModel
+public class DetailsModel(
+    AppointmentService appointmentService,
+    PatientService patientService) : PageModel
 {
     public Appointment Appointment { get; private set; } = null!;
 
@@ -17,13 +19,29 @@ public class DetailsModel(AppointmentService appointmentService) : PageModel
             return NotFound();
         }
 
+        if (!await CanAccessAppointmentAsync(appointment))
+        {
+            return Forbid();
+        }
+
         Appointment = appointment;
         return Page();
     }
 
     public async Task<IActionResult> OnPostCancelAsync(int id)
     {
-        var result = await appointmentService.CancelAsync(id);
+        var appointment = await appointmentService.GetByIdAsync(id);
+        if (appointment is null)
+        {
+            return NotFound();
+        }
+
+        if (!await CanAccessAppointmentAsync(appointment))
+        {
+            return Forbid();
+        }
+
+        var result = await appointmentService.CancelAsync(id, isPatientActor: !User.IsStaffOrAdmin());
         if (result.Success)
         {
             TempData["StatusMessage"] = "Appointment cancelled.";
@@ -42,11 +60,28 @@ public class DetailsModel(AppointmentService appointmentService) : PageModel
 
     public async Task<IActionResult> OnPostCompleteAsync(int id)
     {
+        if (!User.IsStaffOrAdmin())
+        {
+            return Forbid();
+        }
+
         var (success, error) = await appointmentService.CompleteAsync(id);
         TempData[success ? "StatusMessage" : "ErrorMessage"] = success
             ? "Appointment marked as completed."
             : error;
 
         return RedirectToPage("./Details", new { id });
+    }
+
+    private async Task<bool> CanAccessAppointmentAsync(Appointment appointment)
+    {
+        if (User.IsStaffOrAdmin())
+        {
+            return true;
+        }
+
+        var userId = User.GetUserId();
+        var ownPatient = userId is null ? null : await patientService.GetByUserIdAsync(userId);
+        return ownPatient is not null && appointment.PatientId == ownPatient.Id;
     }
 }

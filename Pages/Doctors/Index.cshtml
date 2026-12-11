@@ -1,12 +1,17 @@
 @page
+@using ClinicBooking.Models
 @model ClinicBooking.Pages.Doctors.IndexModel
 @{
     ViewData["Title"] = "Doctors";
+    var isAdmin = User.IsInRole(Roles.Admin);
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="mb-0">Doctors</h1>
-    <a asp-page="./Create" class="btn btn-primary">Add Doctor</a>
+    @if (isAdmin)
+    {
+        <a asp-page="./Create" class="btn btn-primary">Add Doctor</a>
+    }
 </div>
 
 <form method="get" class="row g-2 mb-3">
@@ -62,8 +67,11 @@ else
                         </td>
                         <td class="text-end text-nowrap">
                             <a asp-page="./Details" asp-route-id="@doctor.Id" class="btn btn-sm btn-outline-secondary">Details</a>
-                            <a asp-page="./Edit" asp-route-id="@doctor.Id" class="btn btn-sm btn-outline-primary">Edit</a>
-                            <a asp-page="./Delete" asp-route-id="@doctor.Id" class="btn btn-sm btn-outline-danger">Delete</a>
+                            @if (isAdmin)
+                            {
+                                <a asp-page="./Edit" asp-route-id="@doctor.Id" class="btn btn-sm btn-outline-primary">Edit</a>
+                                <a asp-page="./Delete" asp-route-id="@doctor.Id" class="btn btn-sm btn-outline-danger">Delete</a>
+                            }
                         </td>
                     </tr>
                 }

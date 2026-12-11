@@ -21,7 +21,8 @@ public class AppointmentService(
     public async Task<List<Appointment>> GetAllAsync(
         DateOnly? date = null,
         int? doctorId = null,
-        AppointmentStatus? status = null)
+        AppointmentStatus? status = null,
+        int? patientId = null)
     {
         var query = db.Appointments
             .AsNoTracking()
@@ -46,6 +47,11 @@ public class AppointmentService(
             query = query.Where(a => a.Status == status.Value);
         }
 
+        if (patientId.HasValue)
+        {
+            query = query.Where(a => a.PatientId == patientId.Value);
+        }
+
         return await query
             .OrderBy(a => a.StartTime)
             .ToListAsync();
@@ -58,7 +64,7 @@ public class AppointmentService(
             .Include(a => a.Doctor)
             .FirstOrDefaultAsync(a => a.Id == id);
 
-    public async Task<AppointmentResult> CreateAsync(Appointment appointment)
+    public async Task<AppointmentResult> CreateAsync(Appointment appointment, bool isPatientActor = false)
     {
         var timeErrors = ClinicValidationService.ValidateAppointmentTimes(
             appointment.StartTime, appointment.EndTime, requireFuture: true);
@@ -90,7 +96,8 @@ public class AppointmentService(
                 appointment.DoctorId,
                 appointment.PatientId,
                 appointment.StartTime,
-                appointment.EndTime);
+                appointment.EndTime,
+                hidePatientDetails: isPatientActor);
             if (conflict is not null)
             {
                 return new AppointmentResult(false, conflict, IsConflict: true);
@@ -185,10 +192,16 @@ public class AppointmentService(
         return result with { Warning = warning };
     }
 
-    public async Task<AppointmentResult> RescheduleAsync(int id, DateTime startTime, DateTime endTime)
+    public async Task<AppointmentResult> RescheduleAsync(
+        int id,
+        DateTime startTime,
+        DateTime endTime,
+        bool isPatientActor = false,
+        DateTime? now = null)
     {
+        var referenceNow = now ?? DateTime.Now;
         var timeErrors = ClinicValidationService.ValidateAppointmentTimes(
-            startTime, endTime, requireFuture: true);
+            startTime, endTime, requireFuture: true, now: referenceNow);
         if (timeErrors.Count > 0)
         {
             return new AppointmentResult(false, string.Join(" ", timeErrors));
@@ -207,12 +220,18 @@ public class AppointmentService(
                 return new AppointmentResult(false, "Only scheduled appointments can be rescheduled.");
             }
 
+            if (isPatientActor && existing.StartTime <= referenceNow)
+            {
+                return new AppointmentResult(false, "You can only reschedule future appointments.");
+            }
+
             var conflict = await availability.FindConflictAsync(
                 existing.DoctorId,
                 existing.PatientId,
                 startTime,
                 endTime,
-                excludeAppointmentId: id);
+                excludeAppointmentId: id,
+                hidePatientDetails: isPatientActor);
             if (conflict is not null)
             {
                 return new AppointmentResult(false, conflict, IsConflict: true);
@@ -234,7 +253,7 @@ public class AppointmentService(
         return result with { Warning = warning };
     }
 
-    public async Task<AppointmentResult> CancelAsync(int id)
+    public async Task<AppointmentResult> CancelAsync(int id, bool isPatientActor = false, DateTime? now = null)
     {
         var existing = await db.Appointments.FindAsync(id);
         if (existing is null)
@@ -245,6 +264,11 @@ public class AppointmentService(
         if (existing.Status != AppointmentStatus.Scheduled)
         {
             return new AppointmentResult(false, "Only scheduled appointments can be cancelled.");
+        }
+
+        if (isPatientActor && existing.StartTime <= (now ?? DateTime.Now))
+        {
+            return new AppointmentResult(false, "You can only cancel future appointments.");
         }
 
         existing.Status = AppointmentStatus.Cancelled;

@@ -8,7 +8,8 @@ namespace ClinicBooking.Pages.Appointments;
 
 public class RescheduleModel(
     AppointmentService appointmentService,
-    AvailabilityService availabilityService) : PageModel
+    AvailabilityService availabilityService,
+    PatientService patientService) : PageModel
 {
     public Appointment Existing { get; private set; } = null!;
     public bool ShowAvailability { get; private set; }
@@ -34,9 +35,21 @@ public class RescheduleModel(
             return NotFound();
         }
 
+        var isStaffOrAdmin = User.IsStaffOrAdmin();
+        if (!isStaffOrAdmin && !await IsOwnAppointmentAsync(appointment))
+        {
+            return Forbid();
+        }
+
         if (appointment.Status != AppointmentStatus.Scheduled)
         {
             TempData["ErrorMessage"] = "Only scheduled appointments can be rescheduled.";
+            return RedirectToPage("./Details", new { id });
+        }
+
+        if (!isStaffOrAdmin && appointment.StartTime <= DateTime.Now)
+        {
+            TempData["ErrorMessage"] = "You can only reschedule future appointments.";
             return RedirectToPage("./Details", new { id });
         }
 
@@ -47,12 +60,20 @@ public class RescheduleModel(
         return Page();
     }
 
-    public async Task<IActionResult> OnPostAsync()
+    public async Task<IActionResult> OnPostAsync(int id)
     {
-        var appointment = await appointmentService.GetByIdAsync(Id);
+        // Always authorize against the route id, never a tampered hidden form Id.
+        Id = id;
+        var appointment = await appointmentService.GetByIdAsync(id);
         if (appointment is null)
         {
             return NotFound();
+        }
+
+        var isStaffOrAdmin = User.IsStaffOrAdmin();
+        if (!isStaffOrAdmin && !await IsOwnAppointmentAsync(appointment))
+        {
+            return Forbid();
         }
 
         Existing = appointment;
@@ -62,7 +83,8 @@ public class RescheduleModel(
             return Page();
         }
 
-        var result = await appointmentService.RescheduleAsync(Id, StartTime, EndTime);
+        var result = await appointmentService.RescheduleAsync(
+            id, StartTime, EndTime, isPatientActor: !isStaffOrAdmin);
         if (!result.Success)
         {
             ModelState.AddModelError(string.Empty, result.Error ?? "Could not reschedule appointment.");
@@ -70,7 +92,7 @@ public class RescheduleModel(
             {
                 SelectedDate = DateOnly.FromDateTime(StartTime);
                 AvailableSlots = await availabilityService.GetAvailableSlotsAsync(
-                    appointment.DoctorId, SelectedDate, excludeAppointmentId: Id);
+                    appointment.DoctorId, SelectedDate, excludeAppointmentId: id);
                 ShowAvailability = true;
             }
             return Page();
@@ -81,6 +103,13 @@ public class RescheduleModel(
         {
             TempData["WarningMessage"] = result.Warning;
         }
-        return RedirectToPage("./Details", new { id = Id });
+        return RedirectToPage("./Details", new { id });
+    }
+
+    private async Task<bool> IsOwnAppointmentAsync(Appointment appointment)
+    {
+        var userId = User.GetUserId();
+        var ownPatient = userId is null ? null : await patientService.GetByUserIdAsync(userId);
+        return ownPatient is not null && appointment.PatientId == ownPatient.Id;
     }
 }

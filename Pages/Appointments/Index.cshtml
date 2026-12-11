@@ -81,23 +81,38 @@ else
                             <a asp-page="./Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-secondary">View</a>
                             @if (appt.Status == AppointmentStatus.Scheduled)
                             {
-                                <a asp-page="./Edit" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-primary">Edit</a>
-                                <a asp-page="./Reschedule" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-info">Reschedule</a>
-                                <form method="post" asp-page-handler="Complete" asp-route-id="@appt.Id"
-                                      asp-route-Date="@Model.Date?.ToString("yyyy-MM-dd")"
-                                      asp-route-DoctorId="@Model.DoctorId"
-                                      asp-route-Status="@Model.Status"
-                                      class="d-inline">
-                                    <button type="submit" class="btn btn-sm btn-outline-success">Complete</button>
-                                </form>
-                                <form method="post" asp-page-handler="Cancel" asp-route-id="@appt.Id"
-                                      asp-route-Date="@Model.Date?.ToString("yyyy-MM-dd")"
-                                      asp-route-DoctorId="@Model.DoctorId"
-                                      asp-route-Status="@Model.Status"
-                                      class="d-inline"
-                                      onsubmit="return confirm('Cancel this appointment?');">
-                                    <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
-                                </form>
+                                var isStaffOrAdmin = User.IsStaffOrAdmin();
+                                var canModify = isStaffOrAdmin || appt.StartTime > DateTime.Now;
+
+                                if (isStaffOrAdmin)
+                                {
+                                    <a asp-page="./Edit" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-primary">Edit</a>
+                                }
+                                if (canModify)
+                                {
+                                    <a asp-page="./Reschedule" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-info">Reschedule</a>
+                                }
+                                if (isStaffOrAdmin)
+                                {
+                                    <form method="post" asp-page-handler="Complete" asp-route-id="@appt.Id"
+                                          asp-route-Date="@Model.Date?.ToString("yyyy-MM-dd")"
+                                          asp-route-DoctorId="@Model.DoctorId"
+                                          asp-route-Status="@Model.Status"
+                                          class="d-inline">
+                                        <button type="submit" class="btn btn-sm btn-outline-success">Complete</button>
+                                    </form>
+                                }
+                                if (canModify)
+                                {
+                                    <form method="post" asp-page-handler="Cancel" asp-route-id="@appt.Id"
+                                          asp-route-Date="@Model.Date?.ToString("yyyy-MM-dd")"
+                                          asp-route-DoctorId="@Model.DoctorId"
+                                          asp-route-Status="@Model.Status"
+                                          class="d-inline"
+                                          onsubmit="return confirm('Cancel this appointment?');">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
+                                    </form>
+                                }
                             }
                         </td>
                     </tr>

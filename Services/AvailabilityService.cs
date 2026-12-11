@@ -20,7 +20,8 @@ public class AvailabilityService(AppDbContext db)
         int patientId,
         DateTime startTime,
         DateTime endTime,
-        int? excludeAppointmentId = null)
+        int? excludeAppointmentId = null,
+        bool hidePatientDetails = false)
     {
         var conflict = await db.Appointments
             .AsNoTracking()
@@ -42,6 +43,17 @@ public class AvailabilityService(AppDbContext db)
 
         var timeRange = $"{conflict.StartTime:yyyy-MM-dd HH:mm} to {conflict.EndTime:HH:mm}";
         var doctorName = conflict.Doctor?.FullName ?? $"Doctor #{conflict.DoctorId}";
+
+        if (hidePatientDetails)
+        {
+            if (conflict.PatientId == patientId)
+            {
+                return $"You already have an appointment from {timeRange}.";
+            }
+
+            return $"{doctorName} is unavailable from {timeRange}.";
+        }
+
         var patientName = conflict.Patient is null
             ? $"Patient #{conflict.PatientId}"
             : $"{conflict.Patient.FirstName} {conflict.Patient.LastName}";

@@ -1,11 +1,13 @@
 using ClinicBooking.Models;
 using ClinicBooking.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace ClinicBooking.Pages.Appointments;
 
+[Authorize(Roles = Roles.AdminOrStaff)]
 public class EditModel(
     AppointmentService appointmentService,
     AvailabilityService availabilityService,

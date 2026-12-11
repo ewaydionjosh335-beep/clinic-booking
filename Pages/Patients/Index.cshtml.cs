@@ -1,10 +1,12 @@
 using ClinicBooking.Models;
 using ClinicBooking.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace ClinicBooking.Pages.Patients;
 
+[Authorize(Roles = Roles.AdminOrStaff)]
 public class IndexModel(PatientService patientService) : PageModel
 {
     public List<Patient> Patients { get; private set; } = [];

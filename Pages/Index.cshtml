@@ -12,40 +12,53 @@
     </div>
     <div class="d-flex gap-2">
         <a asp-page="/Appointments/Create" class="btn btn-primary">Book Appointment</a>
-        <a asp-page="/Patients/Create" class="btn btn-outline-secondary">Add Patient</a>
-        <a asp-page="/Doctors/Create" class="btn btn-outline-secondary">Add Doctor</a>
+        @if (Model.IsStaffOrAdmin)
+        {
+            <a asp-page="/Patients/Create" class="btn btn-outline-secondary">Add Patient</a>
+            @if (User.IsInRole(Roles.Admin))
+            {
+                <a asp-page="/Doctors/Create" class="btn btn-outline-secondary">Add Doctor</a>
+            }
+        }
+        else if (Model.OwnPatientId.HasValue)
+        {
+            <a asp-page="/Patients/Details" asp-route-id="@Model.OwnPatientId.Value" class="btn btn-outline-secondary">My Profile</a>
+        }
     </div>
 </div>
 
-<div class="row g-3 mb-4">
-    <div class="col-md-4">
-        <div class="card h-100">
-            <div class="card-body">
-                <div class="text-muted small">Today's Appointments</div>
-                <div class="display-6 fw-semibold">@Model.TodaysAppointments.Count</div>
-                <a asp-page="/Appointments/Index" asp-route-Date="@Model.Today.ToString("yyyy-MM-dd")" class="small text-decoration-none">View all appointments &rarr;</a>
+@if (Model.IsStaffOrAdmin)
+{
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Today's Appointments</div>
+                    <div class="display-6 fw-semibold">@Model.TodaysAppointments.Count</div>
+                    <a asp-page="/Appointments/Index" asp-route-Date="@Model.Today.ToString("yyyy-MM-dd")" class="small text-decoration-none">View all appointments &rarr;</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Active Doctors</div>
+                    <div class="display-6 fw-semibold">@Model.ActiveDoctorCount</div>
+                    <a asp-page="/Doctors/Index" class="small text-decoration-none">Manage doctors &rarr;</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Registered Patients</div>
+                    <div class="display-6 fw-semibold">@Model.PatientCount</div>
+                    <a asp-page="/Patients/Index" class="small text-decoration-none">Manage patients &rarr;</a>
+                </div>
             </div>
         </div>
     </div>
-    <div class="col-md-4">
-        <div class="card h-100">
-            <div class="card-body">
-                <div class="text-muted small">Active Doctors</div>
-                <div class="display-6 fw-semibold">@Model.ActiveDoctorCount</div>
-                <a asp-page="/Doctors/Index" class="small text-decoration-none">Manage doctors &rarr;</a>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card h-100">
-            <div class="card-body">
-                <div class="text-muted small">Registered Patients</div>
-                <div class="display-6 fw-semibold">@Model.PatientCount</div>
-                <a asp-page="/Patients/Index" class="small text-decoration-none">Manage patients &rarr;</a>
-            </div>
-        </div>
-    </div>
-</div>
+}
 
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h2 class="h4 mb-0">Today's Schedule</h2>
@@ -96,13 +109,20 @@ else
                             <a asp-page="/Appointments/Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-secondary">View</a>
                             @if (appt.Status == AppointmentStatus.Scheduled)
                             {
-                                <form method="post" asp-page-handler="Complete" asp-route-id="@appt.Id" class="d-inline">
-                                    <button type="submit" class="btn btn-sm btn-outline-success">Complete</button>
-                                </form>
-                                <form method="post" asp-page-handler="Cancel" asp-route-id="@appt.Id" class="d-inline"
-                                      onsubmit="return confirm('Cancel this appointment?');">
-                                    <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
-                                </form>
+                                var canCancel = Model.IsStaffOrAdmin || appt.StartTime > DateTime.Now;
+                                if (Model.IsStaffOrAdmin)
+                                {
+                                    <form method="post" asp-page-handler="Complete" asp-route-id="@appt.Id" class="d-inline">
+                                        <button type="submit" class="btn btn-sm btn-outline-success">Complete</button>
+                                    </form>
+                                }
+                                if (canCancel)
+                                {
+                                    <form method="post" asp-page-handler="Cancel" asp-route-id="@appt.Id" class="d-inline"
+                                          onsubmit="return confirm('Cancel this appointment?');">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
+                                    </form>
+                                }
                             }
                         </td>
                     </tr>

@@ -31,13 +31,23 @@
                 </div>
             }
 
-            <div class="mb-3">
-                <label asp-for="Appointment.PatientId" class="form-label">Patient</label>
-                <select asp-for="Appointment.PatientId" asp-items="Model.PatientOptions" class="form-select">
-                    <option value="">-- Select Patient --</option>
-                </select>
-                <span asp-validation-for="Appointment.PatientId" class="text-danger"></span>
-            </div>
+            @if (Model.IsStaffOrAdmin)
+            {
+                <div class="mb-3">
+                    <label asp-for="Appointment.PatientId" class="form-label">Patient</label>
+                    <select asp-for="Appointment.PatientId" asp-items="Model.PatientOptions" class="form-select">
+                        <option value="">-- Select Patient --</option>
+                    </select>
+                    <span asp-validation-for="Appointment.PatientId" class="text-danger"></span>
+                </div>
+            }
+            else
+            {
+                <div class="mb-3">
+                    <label class="form-label">Patient</label>
+                    <input type="text" class="form-control" value="@Model.CurrentPatientName" readonly />
+                </div>
+            }
 
             <div class="mb-3">
                 <label asp-for="Appointment.DoctorId" class="form-label">Doctor (active only)</label>

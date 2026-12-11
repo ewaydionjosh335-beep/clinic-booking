@@ -1,12 +1,14 @@
 using System.ComponentModel.DataAnnotations;
 using ClinicBooking.Services;
 using ClinicBooking.Validation;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace ClinicBooking.Pages.Account;
 
+[AllowAnonymous]
 public class RegisterModel(
     AccountService accountService,
     SignInManager<IdentityUser> signInManager) : PageModel

@@ -46,15 +46,30 @@
 <div class="mt-3 d-flex flex-wrap gap-2">
     @if (Model.Appointment.Status == AppointmentStatus.Scheduled)
     {
-        <a asp-page="./Edit" asp-route-id="@Model.Appointment.Id" class="btn btn-primary">Edit</a>
-        <a asp-page="./Reschedule" asp-route-id="@Model.Appointment.Id" class="btn btn-outline-info">Reschedule</a>
-        <form method="post" asp-page-handler="Complete" asp-route-id="@Model.Appointment.Id" class="d-inline">
-            <button type="submit" class="btn btn-success">Mark Completed</button>
-        </form>
-        <form method="post" asp-page-handler="Cancel" asp-route-id="@Model.Appointment.Id" class="d-inline"
-              onsubmit="return confirm('Cancel this appointment?');">
-            <button type="submit" class="btn btn-outline-danger">Cancel Appointment</button>
-        </form>
+        var isStaffOrAdmin = User.IsStaffOrAdmin();
+        var canPatientModify = isStaffOrAdmin || Model.Appointment.StartTime > DateTime.Now;
+
+        if (isStaffOrAdmin)
+        {
+            <a asp-page="./Edit" asp-route-id="@Model.Appointment.Id" class="btn btn-primary">Edit</a>
+        }
+        if (canPatientModify)
+        {
+            <a asp-page="./Reschedule" asp-route-id="@Model.Appointment.Id" class="btn btn-outline-info">Reschedule</a>
+        }
+        if (isStaffOrAdmin)
+        {
+            <form method="post" asp-page-handler="Complete" asp-route-id="@Model.Appointment.Id" class="d-inline">
+                <button type="submit" class="btn btn-success">Mark Completed</button>
+            </form>
+        }
+        if (canPatientModify)
+        {
+            <form method="post" asp-page-handler="Cancel" asp-route-id="@Model.Appointment.Id" class="d-inline"
+                  onsubmit="return confirm('Cancel this appointment?');">
+                <button type="submit" class="btn btn-outline-danger">Cancel Appointment</button>
+            </form>
+        }
     }
     <a asp-page="./Index" class="btn btn-secondary">Back to List</a>
 </div>

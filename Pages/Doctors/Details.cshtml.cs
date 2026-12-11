@@ -1,10 +1,12 @@
 using ClinicBooking.Models;
 using ClinicBooking.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace ClinicBooking.Pages.Doctors;
 
+[Authorize(Roles = Roles.AdminOrStaff)]
 public class DetailsModel(DoctorService doctorService) : PageModel
 {
     public Doctor Doctor { get; private set; } = null!;
