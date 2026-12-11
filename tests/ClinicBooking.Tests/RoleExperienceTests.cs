@@ -51,7 +51,8 @@ public class RoleExperienceTests : IDisposable
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["SeedUsers:AdminPassword"] = "Admin#Pass123",
-                ["SeedUsers:StaffPassword"] = "Staff#Pass123"
+                ["SeedUsers:StaffPassword"] = "Staff#Pass123",
+                ["SeedUsers:PatientPassword"] = "Patient#Pass123"
             })
             .Build());
 
@@ -176,6 +177,27 @@ public class RoleExperienceTests : IDisposable
         Assert.Single(index.UpcomingAppointments);
         Assert.Equal("Future scheduled", index.UpcomingAppointments[0].Reason);
         Assert.Equal(2, index.HistoryAppointments.Count);
+    }
+
+    [Fact]
+    public async Task DemoDataSeeder_SeedsDemoPatientAndAppointmentsOnce()
+    {
+        await DemoDataSeeder.SeedAsync(_provider);
+        var firstCount = await _db.Appointments.CountAsync();
+
+        // Calling a second time must be idempotent (no duplicate appointments).
+        await DemoDataSeeder.SeedAsync(_provider);
+        var secondCount = await _db.Appointments.CountAsync();
+
+        Assert.Equal(8, firstCount);
+        Assert.Equal(firstCount, secondCount);
+
+        var demoPatientUser = await _userManager.FindByEmailAsync(DemoDataSeeder.DemoPatientEmail);
+        Assert.NotNull(demoPatientUser);
+        Assert.True(await _userManager.IsInRoleAsync(demoPatientUser, Roles.Patient));
+
+        var liam = await _db.Patients.AsNoTracking().SingleAsync(p => p.Id == 1);
+        Assert.Equal(demoPatientUser.Id, liam.UserId);
     }
 
     public void Dispose()

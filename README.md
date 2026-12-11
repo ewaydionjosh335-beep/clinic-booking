@@ -1,23 +1,32 @@
 # ClinicBooking
 
-A lightweight clinic appointment booking web application built with ASP.NET Core Razor Pages, Entity Framework Core, SQLite, and MailKit.
+A mobile-responsive clinic appointment booking web application built with ASP.NET Core 10 Razor Pages, ASP.NET Core Identity, Entity Framework Core, SQLite, MailKit, and Bootstrap 5.
 
-> **Important Security & Privacy Notice:** This portfolio demo has **no login or authentication** and is intended for local demonstration only. **Do not enter or store real patient data (PHI/PII).** Use fake data only.
+> **Demo & Privacy Notice:** This is a portfolio demo application. **Use fake data only — do not enter or store real patient data (PHI/PII).**
 
 ## Features
 
-- **Dashboard:** Today's appointment schedule, quick stats (today's appointments, active doctors, registered patients), and quick Complete/Cancel actions.
-- **Patients CRUD:** Create, view, edit, delete (blocked with a friendly message if appointments exist), and search by name or email.
-- **Doctors CRUD:** Create, view, edit, delete (blocked if appointments exist), search by name/specialization/email, and toggle `IsActive` (inactive doctors cannot receive new bookings).
-- **Appointments CRUD:** Book, list, filter (by date, doctor, and status), view details, edit, reschedule, mark completed, and cancel.
-- **Client & Server Validation:** Required fields, maximum lengths, email/phone format, non-future date of birth, future booking/reschedule times, 15–120 minute duration, and clinic hours (Monday–Saturday, 8:00 AM–5:00 PM).
-- **Availability Conflict Prevention:** Blocks overlapping bookings for both doctor and patient (`newStart < existingEnd && newEnd > existingStart`), allows back-to-back visits, ignores cancelled visits, excludes the current appointment on edit/reschedule, runs inside a SQLite `BEGIN IMMEDIATE` write transaction to prevent concurrent double-bookings, and lists remaining open slots on conflict.
-- **Email Notifications:** Sends plain-text confirmation, reschedule, and cancellation emails via MailKit using SMTP settings from `dotnet user-secrets`; if SMTP fails, keeps the appointment saved, logs the error, and displays a warning.
-- **Automated Tests:** xUnit suite covering validation rules, overlap logic, available slot computation, inactive doctor rejection, and email-failure resilience.
+- **Authentication & Lockout:** ASP.NET Core Identity login, logout, patient self-registration (creates a linked `Patient` profile), 5-attempt account lockout, and manual Staff/Admin linking for existing clinic patient records (no unsafe email auto-linking).
+- **Role-Based Authorization & Data Isolation:** Login required by default (anonymous access only to Login, Register, Access Denied, and Error). Server-enforced roles on every handler; patients can only access their own profile and appointments, cannot tamper with posted `PatientId` or route IDs, can only cancel/reschedule future appointments, cannot mark visits completed, and never see other patients' details in conflict messages.
+- **Role-Specific Dashboards & Navigation:** Dedicated navigation and dashboard views for Admin, Staff, and Patient, plus Admin Staff account creation and deactivation.
+- **Patients, Doctors & Appointments CRUD:** Search patients/doctors, toggle doctor `IsActive` (blocks new bookings), filter appointments by date/doctor/status, and block deleting patients or doctors who have existing appointments.
+- **Client & Server Validation:** Required fields, max lengths, valid email/phone, non-future DOB, future booking/reschedule times, 15–120 min duration, and clinic hours (Monday–Saturday, 8:00 AM–5:00 PM).
+- **Conflict Prevention:** Blocks overlapping slots for both doctor and patient (`newStart < existingEnd && newEnd > existingStart`), allows back-to-back visits, ignores cancelled visits, excludes self on edit/reschedule, runs inside a SQLite `BEGIN IMMEDIATE` write transaction, and lists available slots on conflict.
+- **Email Notifications:** MailKit SMTP notifications on booking, rescheduling, and cancellation; keeps appointments saved, logs errors, and shows a warning if SMTP fails.
+- **Mobile-Responsive UI:** Designed for 360px width first (`>= 44px` tap targets, collapsible navbar, full-width mobile forms/buttons, stacked card tables below 768px, zero horizontal scrolling).
+
+## Roles
+
+| Role | Access |
+|---|---|
+| **Admin** | Full access: dashboard, appointments, patients, doctors (CRUD), and creating/deactivating Staff accounts |
+| **Staff** | Manage patients (including linking logins) and appointments; view doctors (read-only) |
+| **Patient** | Self-register, view/edit own profile, book, view, reschedule, and cancel own future appointments only |
 
 ## Tech Stack
 
 - .NET 10 / ASP.NET Core Razor Pages
+- ASP.NET Core Identity 10
 - Entity Framework Core 10 + SQLite
 - MailKit 5
 - Bootstrap 5 + jQuery Validation (unobtrusive)
@@ -29,32 +38,24 @@ A lightweight clinic appointment booking web application built with ASP.NET Core
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
 - EF Core CLI tool: `dotnet tool install --global dotnet-ef`
 
-### Run locally
+### 1. Restore & apply database migrations
 
 ```powershell
-# 1. Restore dependencies
 dotnet restore
-
-# 2. Apply migrations and create the local SQLite database (includes 3 fake doctors and 5 fake patients)
-dotnet ef database update
-
-# 3. Run the web app
-dotnet run
+dotnet ef database update --project ClinicBooking.csproj
 ```
 
-Open http://localhost:5291 (or https://localhost:7109) in your browser.
+### 2. Configure `dotnet user-secrets`
 
-### Run tests
-
-```powershell
-dotnet test tests/ClinicBooking.Tests/ClinicBooking.Tests.csproj
-```
-
-## Email Setup (`dotnet user-secrets`)
-
-Never store SMTP credentials in `appsettings.json` or Git. Configure a test SMTP inbox (such as Mailtrap, Ethereal, or local Mailpit) with `dotnet user-secrets`:
+Never commit passwords or SMTP credentials to `appsettings.json` or Git. Configure local secrets with `dotnet user-secrets` (passwords require at least 6 characters with uppercase, lowercase, number, and symbol):
 
 ```powershell
+# Demo accounts (skipped with a startup warning if omitted)
+dotnet user-secrets set "SeedUsers:AdminPassword" "<DEMO_ADMIN_PASSWORD>"
+dotnet user-secrets set "SeedUsers:StaffPassword" "<DEMO_STAFF_PASSWORD>"
+dotnet user-secrets set "SeedUsers:PatientPassword" "<DEMO_PATIENT_PASSWORD>"
+
+# Optional test SMTP inbox (e.g. Mailtrap, Ethereal, or local Mailpit)
 dotnet user-secrets set "Smtp:Host" "<SMTP_HOST>"
 dotnet user-secrets set "Smtp:Port" "<SMTP_PORT>"
 dotnet user-secrets set "Smtp:UseSsl" "false"
@@ -64,13 +65,40 @@ dotnet user-secrets set "Smtp:FromName" "ClinicBooking"
 dotnet user-secrets set "Smtp:FromAddress" "noreply@clinic.example"
 ```
 
-If SMTP is not configured, bookings, reschedules, and cancellations still save normally and show a warning banner.
+### 3. Run the app and tests
+
+```powershell
+# Run web app (Development mode seeds demo accounts + sample appointments once)
+dotnet run
+
+# Run automated xUnit test suite
+dotnet test tests/ClinicBooking.Tests/ClinicBooking.Tests.csproj
+```
+
+Open http://localhost:5291 (or https://localhost:7109).
+
+## How to Run the Demo
+
+When running in `Development` with the three `SeedUsers:*` secrets configured, the app seeds 3 doctors, 5 patients, sample past/today/future appointments (seeded once), and three demo accounts:
+
+- **Admin:** `admin@clinic.example`
+- **Staff:** `staff@clinic.example`
+- **Patient:** `liam.carter@example.com` (linked to Liam Carter)
+
+Suggested walkthrough:
+
+1. **Admin (`admin@clinic.example`):** Review Today's Schedule and 4 stat cards on the Admin Dashboard, manage Doctors (try toggling `IsActive`), and open **Staff** to create and deactivate a staff account.
+2. **Staff (`staff@clinic.example`):** Confirm **Staff** nav is hidden and `/Doctors/Create` redirects to **Access Denied**. Search Patients, open an unlinked patient's Details to try **Link Account**, book an appointment, and test a slot conflict to see remaining available windows.
+3. **Patient (`liam.carter@example.com` or register a new email at `/Account/Register`):** View **Upcoming Appointments**, **Appointment History**, and **My Profile**. Try booking a slot overlapping another patient's booking with the same doctor (confirm only the time is shown, never the other patient's details), reschedule or cancel an upcoming visit, and try visiting `/Patients` or `/Doctors` to confirm **Access Denied**.
+4. **Mobile check:** Open DevTools Device Toolbar (`Ctrl+Shift+M`) at `360px` width to see the collapsible navbar, stacked card tables, and full-width touch buttons.
 
 ## Screenshots
 
 > Replace the placeholders below with actual screenshots captured from your local run.
 
-- **Dashboard (Today's Schedule):** `![Dashboard](docs/screenshots/dashboard.png)`
-- **Appointments List & Filters:** `![Appointments](docs/screenshots/appointments.png)`
+- **Login & Registration (Desktop / 360px Mobile):** `![Login](docs/screenshots/login.png)`
+- **Admin Dashboard (Today's Schedule):** `![Admin Dashboard](docs/screenshots/admin-dashboard.png)`
+- **Patient Dashboard (Upcoming & History):** `![Patient Dashboard](docs/screenshots/patient-dashboard.png)`
 - **Conflict Warning & Available Slots:** `![Conflict and Available Slots](docs/screenshots/conflict-slots.png)`
-- **Patients & Doctors Management:** `![Patients](docs/screenshots/patients.png)`
+- **Mobile 360px Stacked Card View:** `![Mobile Cards](docs/screenshots/mobile-360px.png)`
+- **Friendly Access Denied Page:** `![Access Denied](docs/screenshots/access-denied.png)`

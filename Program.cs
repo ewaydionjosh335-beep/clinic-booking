@@ -47,6 +47,10 @@ builder.Services.AddScoped<AppointmentService>();
 var app = builder.Build();
 
 await IdentitySeeder.SeedAsync(app.Services);
+if (app.Environment.IsDevelopment())
+{
+    await DemoDataSeeder.SeedAsync(app.Services);
+}
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
