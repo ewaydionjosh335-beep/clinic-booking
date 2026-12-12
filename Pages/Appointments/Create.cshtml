@@ -44,7 +44,7 @@
 
                 <div class="mb-3">
                     <label asp-for="Appointment.ClinicServiceId" class="form-label">Service (optional)</label>
-                    <select asp-for="Appointment.ClinicServiceId" class="form-select" id="StaffServiceSelect">
+                    <select asp-for="Appointment.ClinicServiceId" class="form-select">
                         <option value="">-- Custom duration --</option>
                         @foreach (var svc in Model.ActiveServices)
                         {
@@ -124,26 +124,26 @@ else
                     <div class="row g-3 mb-3">
                         <div class="col-12 col-md-4">
                             <label asp-for="PatientBooking.ServiceId" class="form-label">1. Service</label>
-                            <select asp-for="PatientBooking.ServiceId" asp-items="Model.ServiceOptions" class="form-select" id="PatientServiceSelect">
+                            <select asp-for="PatientBooking.ServiceId" asp-items="Model.ServiceOptions" class="form-select">
                                 <option value="">-- Select Service --</option>
                             </select>
                             <span asp-validation-for="PatientBooking.ServiceId" class="text-danger small"></span>
                         </div>
 
-                        <div class="col-12 col-md-4">
+                        <div class="col-12 col-md-5">
                             <label asp-for="PatientBooking.DoctorId" class="form-label">2. Doctor</label>
-                            <select asp-for="PatientBooking.DoctorId" asp-items="Model.DoctorOptions" class="form-select" id="PatientDoctorSelect">
+                            <select asp-for="PatientBooking.DoctorId" asp-items="Model.DoctorOptions" class="form-select">
                                 <option value="">-- Select Doctor --</option>
                             </select>
                             <span asp-validation-for="PatientBooking.DoctorId" class="text-danger small"></span>
                         </div>
 
-                        <div class="col-12 col-md-4">
+                        <div class="col-12 col-md-3">
                             <label asp-for="PatientBooking.Date" class="form-label">3. Date</label>
                             <input asp-for="PatientBooking.Date" asp-format="{0:yyyy-MM-dd}" type="date"
                                    min="@Model.MinBookingDate.ToString("yyyy-MM-dd")"
                                    max="@Model.MaxBookingDate.ToString("yyyy-MM-dd")"
-                                   class="form-control" id="PatientDateInput" />
+                                   class="form-control" />
                             <span asp-validation-for="PatientBooking.Date" class="text-danger small"></span>
                         </div>
                     </div>
@@ -213,7 +213,7 @@ else
     {
         <script>
             (function () {
-                var serviceSelect = document.getElementById("StaffServiceSelect");
+                var serviceSelect = document.getElementById("Appointment_ClinicServiceId");
                 var startInput = document.getElementById("Appointment_StartTime");
                 var endInput = document.getElementById("Appointment_EndTime");
                 if (!serviceSelect || !startInput || !endInput) return;
@@ -244,9 +244,9 @@ else
                 if (!form) return;
 
                 var slotsUrl = form.getAttribute("data-slots-url");
-                var serviceSelect = document.getElementById("PatientServiceSelect");
-                var doctorSelect = document.getElementById("PatientDoctorSelect");
-                var dateInput = document.getElementById("PatientDateInput");
+                var serviceSelect = document.getElementById("PatientBooking_ServiceId");
+                var doctorSelect = document.getElementById("PatientBooking_DoctorId");
+                var dateInput = document.getElementById("PatientBooking_Date");
                 var container = document.getElementById("slotPickerContainer");
                 var initialSelected = "@Model.PatientBooking.SlotStart";
 
@@ -273,6 +273,7 @@ else
                         input.name = "PatientBooking.SlotStart";
                         input.id = "slot_" + idx;
                         input.value = slot.value;
+                        input.setAttribute("value", slot.value);
                         input.autocomplete = "off";
                         if (selectedVal && slot.value === selectedVal) {
                             input.checked = true;

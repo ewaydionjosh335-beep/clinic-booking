@@ -138,6 +138,11 @@ public class AuthorizationTests : IDisposable
                 _appointmentService, _availabilityService, _patientService, _doctorService, _serviceCatalog, _clock),
             patient1User);
 
+        // Simulate ASP.NET Core fallback unprefixed ModelState errors for unbound [BindProperty] Appointment.
+        create.ModelState.AddModelError("PatientId", "Please select a patient.");
+        create.ModelState.AddModelError("DoctorId", "Please select a doctor.");
+        create.ModelState.AddModelError("Reason", "The Reason field is required.");
+
         // Tamper with posted Appointment.PatientId = 2 while submitting patient slot booking
         create.Appointment = new Appointment { PatientId = 2 };
         create.PatientBooking = new Pages.Appointments.CreateModel.PatientSlotBookingInput

@@ -74,8 +74,8 @@ public class ScheduleModel(
             return NotFound();
         }
 
-        // Only validate weekly schedule fields on this handler.
-        foreach (var key in ModelState.Keys.Where(k => k.StartsWith(nameof(NewLeave), StringComparison.Ordinal)).ToList())
+        // Only validate weekly schedule fields on this handler (drop NewLeave and fallback keys).
+        foreach (var key in ModelState.Keys.Where(k => !k.StartsWith($"{nameof(Days)}[", StringComparison.Ordinal)).ToList())
         {
             ModelState.Remove(key);
         }

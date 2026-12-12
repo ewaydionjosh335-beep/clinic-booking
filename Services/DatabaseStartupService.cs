@@ -46,6 +46,7 @@ public static class DatabaseStartupService
         string databaseFilePath,
         ClinicClock clock,
         string? backupDirectory = null,
+        string label = "backup",
         CancellationToken cancellationToken = default)
     {
         if (!File.Exists(databaseFilePath))
@@ -67,12 +68,13 @@ public static class DatabaseStartupService
             extension = ".db";
         }
 
+        var safeLabel = string.IsNullOrWhiteSpace(label) ? "backup" : label.Trim();
         var timestamp = clock.UtcNow.ToString("yyyyMMdd-HHmmssfff");
-        var backupPath = Path.Combine(targetDir, $"{baseName}-backup-{timestamp}Z{extension}");
+        var backupPath = Path.Combine(targetDir, $"{baseName}-{safeLabel}-{timestamp}Z{extension}");
         var suffix = 1;
         while (File.Exists(backupPath))
         {
-            backupPath = Path.Combine(targetDir, $"{baseName}-backup-{timestamp}Z-{suffix}{extension}");
+            backupPath = Path.Combine(targetDir, $"{baseName}-{safeLabel}-{timestamp}Z-{suffix}{extension}");
             suffix++;
         }
 

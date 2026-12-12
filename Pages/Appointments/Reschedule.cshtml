@@ -96,7 +96,7 @@ else
                     <input asp-for="NewDate" asp-format="{0:yyyy-MM-dd}" type="date"
                            min="@Model.MinBookingDate.ToString("yyyy-MM-dd")"
                            max="@Model.MaxBookingDate.ToString("yyyy-MM-dd")"
-                           class="form-control" id="RescheduleDateInput" />
+                           class="form-control" />
                     <span asp-validation-for="NewDate" class="text-danger small"></span>
                     <div class="form-text">
                         Up to @Model.BookingWindowDays days in advance with at least @Model.NoticeLabel' notice (@ClinicClock.TimeZoneId).
@@ -154,7 +154,7 @@ else
                 if (!form) return;
 
                 var slotsUrl = form.getAttribute("data-slots-url");
-                var dateInput = document.getElementById("RescheduleDateInput");
+                var dateInput = document.getElementById("NewDate");
                 var container = document.getElementById("rescheduleSlotsContainer");
                 var activeRequest = 0;
 
@@ -181,6 +181,7 @@ else
                         input.name = "SelectedSlotStart";
                         input.id = "rslot_" + idx;
                         input.value = slot.value;
+                        input.setAttribute("value", slot.value);
                         input.autocomplete = "off";
 
                         var label = document.createElement("label");

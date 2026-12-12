@@ -60,6 +60,50 @@ builder.Services.AddHostedService<AppointmentReminderBackgroundService>();
 
 var app = builder.Build();
 
+var isResetDemoCommand = args.Any(a => string.Equals(a, "--reset-demo-data", StringComparison.OrdinalIgnoreCase));
+if (isResetDemoCommand)
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        Console.Error.WriteLine("Refusing to reset demo data outside the Development environment.");
+        Environment.ExitCode = 1;
+        return;
+    }
+
+    var hasConfirmFlag = args.Any(a =>
+        string.Equals(a, "--confirm", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(a, "--yes", StringComparison.OrdinalIgnoreCase));
+
+    if (!hasConfirmFlag)
+    {
+        Console.WriteLine("This Development-only command will back up your SQLite database, clear existing appointments/schedules/leaves/holidays, and re-seed fresh demo data.");
+        Console.Write("Type RESET to confirm: ");
+        var confirmation = Console.ReadLine()?.Trim();
+        if (!string.Equals(confirmation, "RESET", StringComparison.Ordinal))
+        {
+            Console.WriteLine("Demo data reset cancelled. No changes were made.");
+            return;
+        }
+    }
+
+    await DatabaseStartupService.MigrateWithBackupAsync(
+        app.Services,
+        resolvedConnectionString,
+        app.Environment.ContentRootPath);
+
+    var resetResult = await DemoDataSeeder.ResetDemoDataAsync(
+        app.Services,
+        resolvedConnectionString,
+        app.Environment.ContentRootPath);
+
+    Console.WriteLine($"Backup created: {resetResult.BackupFilePath ?? "(none — non-file database)"}");
+    Console.WriteLine(
+        $"Demo data reset complete: {resetResult.SchedulesSeeded} schedule rows, " +
+        $"{resetResult.LeavesSeeded} leave(s), {resetResult.HolidaysSeeded} holiday(s), " +
+        $"and {resetResult.AppointmentsSeeded} appointment(s) seeded with fresh dates.");
+    return;
+}
+
 if (app.Environment.IsDevelopment())
 {
     await DatabaseStartupService.MigrateWithBackupAsync(

@@ -169,8 +169,8 @@ public class CreateModel(
             return await HandlePatientPostAsync();
         }
 
-        // Staff / Admin booking flow: validate Appointment fields only.
-        foreach (var key in ModelState.Keys.Where(k => k.StartsWith(nameof(PatientBooking), StringComparison.Ordinal)).ToList())
+        // Staff / Admin booking flow: keep only Appointment.* ModelState keys (drop fallback unprefixed keys).
+        foreach (var key in ModelState.Keys.Where(k => !k.StartsWith($"{nameof(Appointment)}.", StringComparison.Ordinal)).ToList())
         {
             ModelState.Remove(key);
         }
@@ -211,8 +211,8 @@ public class CreateModel(
 
         CurrentPatientName = $"{ownPatient.FirstName} {ownPatient.LastName} ({ownPatient.Email})";
 
-        // Never trust Appointment.* or any posted PatientId on the patient slot flow.
-        foreach (var key in ModelState.Keys.Where(k => k.StartsWith(nameof(Appointment), StringComparison.Ordinal)).ToList())
+        // Never trust Appointment.* or unprefixed fallback keys on the patient slot flow.
+        foreach (var key in ModelState.Keys.Where(k => !k.StartsWith($"{nameof(PatientBooking)}.", StringComparison.Ordinal)).ToList())
         {
             ModelState.Remove(key);
         }
