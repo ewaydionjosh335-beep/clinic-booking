@@ -19,7 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\ClinicBooking.csproj" />
+    <ProjectReference Include="../../ClinicBooking.csproj" />
   </ItemGroup>
 
 </Project>

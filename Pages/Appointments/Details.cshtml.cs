@@ -10,6 +10,7 @@ public class DetailsModel(
     PatientService patientService) : PageModel
 {
     public Appointment Appointment { get; private set; } = null!;
+    public bool CanModify { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(int id)
     {
@@ -25,6 +26,7 @@ public class DetailsModel(
         }
 
         Appointment = appointment;
+        CanModify = appointmentService.CanModify(appointment, User.IsStaffOrAdmin());
         return Page();
     }
 

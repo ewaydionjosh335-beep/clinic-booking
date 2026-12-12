@@ -19,12 +19,13 @@ public class AuthorizationTests : IDisposable
 {
     private readonly SqliteConnection _connection;
     private readonly AppDbContext _db;
+    private readonly ClinicClock _clock;
     private readonly PatientService _patientService;
     private readonly DoctorService _doctorService;
     private readonly AvailabilityService _availabilityService;
     private readonly AppointmentService _appointmentService;
 
-    private static readonly DateOnly FutureMonday = new(2027, 1, 18);
+    private static readonly DateOnly FutureMonday = new(2026, 12, 14);
 
     public AuthorizationTests()
     {
@@ -50,13 +51,15 @@ public class AuthorizationTests : IDisposable
         p2.UserId = "user-p2";
         _db.SaveChanges();
 
-        _patientService = new PatientService(_db);
+        _clock = ClinicClock.Create(new FakeTimeProvider(new DateTimeOffset(2026, 12, 7, 0, 0, 0, TimeSpan.Zero)));
+        _patientService = new PatientService(_db, _clock);
         _doctorService = new DoctorService(_db);
-        _availabilityService = new AvailabilityService(_db);
+        _availabilityService = new AvailabilityService(_db, _clock);
         _appointmentService = new AppointmentService(
             _db,
             _availabilityService,
             new NoOpEmailService(),
+            _clock,
             NullLogger<AppointmentService>.Instance);
     }
 
@@ -96,7 +99,7 @@ public class AuthorizationTests : IDisposable
         Assert.IsType<ForbidResult>(await details.OnGetAsync(2));
         Assert.IsType<PageResult>(await details.OnGetAsync(1));
 
-        var edit = AttachContext(new Pages.Patients.EditModel(_patientService), patient1User);
+        var edit = AttachContext(new Pages.Patients.EditModel(_patientService, _clock), patient1User);
         Assert.IsType<ForbidResult>(await edit.OnGetAsync(2));
         Assert.IsType<ForbidResult>(await edit.OnPostAsync(2));
 
@@ -124,7 +127,7 @@ public class AuthorizationTests : IDisposable
     {
         var patient1User = MakePrincipal("user-p1", Roles.Patient);
         var create = AttachContext(
-            new Pages.Appointments.CreateModel(_appointmentService, _availabilityService, _patientService, _doctorService),
+            new Pages.Appointments.CreateModel(_appointmentService, _availabilityService, _patientService, _doctorService, _clock),
             patient1User);
 
         // Tamper with posted PatientId = 2
@@ -210,7 +213,7 @@ public class AuthorizationTests : IDisposable
             EndTime = new DateTime(2026, 12, 10, 9, 30, 0),
             Reason = "Past visit",
             Status = AppointmentStatus.Scheduled,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = _clock.UtcNow
         };
         _db.Appointments.Add(pastAppt);
         await _db.SaveChangesAsync();
@@ -223,8 +226,8 @@ public class AuthorizationTests : IDisposable
 
         var reschedResult = await _appointmentService.RescheduleAsync(
             pastAppt.Id,
-            FutureMonday.ToDateTime(new TimeOnly(10, 0)),
-            FutureMonday.ToDateTime(new TimeOnly(10, 30)),
+            new DateTime(2026, 12, 14, 10, 0, 0),
+            new DateTime(2026, 12, 14, 10, 30, 0),
             isPatientActor: true,
             now: referenceNow);
         Assert.False(reschedResult.Success);

@@ -25,6 +25,7 @@ public class RoleExperienceTests : IDisposable
     private readonly PatientService _patientService;
     private readonly DoctorService _doctorService;
     private readonly AppointmentService _appointmentService;
+    private readonly ClinicClock _clock;
 
     public RoleExperienceTests()
     {
@@ -41,6 +42,9 @@ public class RoleExperienceTests : IDisposable
             })
             .AddRoles<IdentityRole>()
             .AddEntityFrameworkStores<AppDbContext>();
+        services.AddSingleton<TimeProvider>(
+            new FakeTimeProvider(new DateTimeOffset(2026, 12, 11, 2, 0, 0, TimeSpan.Zero)));
+        services.AddSingleton(sp => ClinicClock.Create(sp.GetRequiredService<TimeProvider>()));
         services.AddScoped<StaffService>();
         services.AddScoped<PatientService>();
         services.AddScoped<DoctorService>();
@@ -67,6 +71,7 @@ public class RoleExperienceTests : IDisposable
         _patientService = _provider.GetRequiredService<PatientService>();
         _doctorService = _provider.GetRequiredService<DoctorService>();
         _appointmentService = _provider.GetRequiredService<AppointmentService>();
+        _clock = _provider.GetRequiredService<ClinicClock>();
     }
 
     [Theory]
@@ -120,7 +125,8 @@ public class RoleExperienceTests : IDisposable
         var liam = await _db.Patients.SingleAsync(p => p.Id == 1);
         liam.UserId = patientUser.Id;
 
-        var futureMonday = new DateOnly(2027, 2, 1);
+        var futureMonday = new DateOnly(2026, 12, 14);
+        var pastDay = new DateOnly(2026, 12, 4);
         _db.Appointments.AddRange(
             new Appointment
             {
@@ -130,7 +136,7 @@ public class RoleExperienceTests : IDisposable
                 EndTime = futureMonday.ToDateTime(new TimeOnly(9, 30)),
                 Reason = "Future scheduled",
                 Status = AppointmentStatus.Scheduled,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = _clock.UtcNow
             },
             new Appointment
             {
@@ -140,21 +146,21 @@ public class RoleExperienceTests : IDisposable
                 EndTime = futureMonday.ToDateTime(new TimeOnly(11, 30)),
                 Reason = "Future cancelled",
                 Status = AppointmentStatus.Cancelled,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = _clock.UtcNow
             },
             new Appointment
             {
                 PatientId = 1,
                 DoctorId = 2,
-                StartTime = new DateTime(2026, 1, 10, 10, 0, 0),
-                EndTime = new DateTime(2026, 1, 10, 10, 30, 0),
+                StartTime = pastDay.ToDateTime(new TimeOnly(10, 0)),
+                EndTime = pastDay.ToDateTime(new TimeOnly(10, 30)),
                 Reason = "Completed past visit",
                 Status = AppointmentStatus.Completed,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = _clock.UtcNow
             });
         await _db.SaveChangesAsync();
 
-        var index = new Pages.IndexModel(_appointmentService, _patientService, _doctorService, _staffService)
+        var index = new Pages.IndexModel(_appointmentService, _patientService, _doctorService, _staffService, _clock)
         {
             PageContext = new PageContext
             {

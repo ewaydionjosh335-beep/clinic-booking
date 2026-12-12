@@ -5,12 +5,15 @@ namespace ClinicBooking.Services;
 
 public record StaffAccountDto(string Id, string Email, bool IsActive);
 
-public class StaffService(UserManager<IdentityUser> userManager)
+public class StaffService(UserManager<IdentityUser> userManager, ClinicClock clock)
 {
+    public bool IsDeactivated(IdentityUser? user) =>
+        user?.LockoutEnd is DateTimeOffset end && end > clock.UtcNowOffset.AddYears(10);
+
     public async Task<List<StaffAccountDto>> GetAllAsync()
     {
         var staffUsers = await userManager.GetUsersInRoleAsync(Roles.Staff);
-        var now = DateTimeOffset.UtcNow;
+        var now = clock.UtcNowOffset;
 
         return staffUsers
             .OrderBy(u => u.Email, StringComparer.OrdinalIgnoreCase)

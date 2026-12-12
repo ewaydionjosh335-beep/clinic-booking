@@ -10,7 +10,8 @@ public class CreateModel(
     AppointmentService appointmentService,
     AvailabilityService availabilityService,
     PatientService patientService,
-    DoctorService doctorService) : PageModel
+    DoctorService doctorService,
+    ClinicClock clock) : PageModel
 {
     [BindProperty]
     public Appointment Appointment { get; set; } = new();
@@ -39,14 +40,14 @@ public class CreateModel(
             CurrentPatientName = $"{ownPatient.FirstName} {ownPatient.LastName} ({ownPatient.Email})";
         }
 
-        var nextDay = DateTime.Today.AddDays(1);
+        var nextDay = clock.Today.AddDays(1);
         if (nextDay.DayOfWeek == DayOfWeek.Sunday)
         {
             nextDay = nextDay.AddDays(1);
         }
 
-        Appointment.StartTime = nextDay.AddHours(9);
-        Appointment.EndTime = nextDay.AddHours(9).AddMinutes(30);
+        Appointment.StartTime = nextDay.ToDateTime(new TimeOnly(9, 0));
+        Appointment.EndTime = nextDay.ToDateTime(new TimeOnly(9, 30));
 
         await LoadDropdownsAsync();
         return Page();

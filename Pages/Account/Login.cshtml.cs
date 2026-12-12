@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using ClinicBooking.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -9,7 +10,8 @@ namespace ClinicBooking.Pages.Account;
 [AllowAnonymous]
 public class LoginModel(
     SignInManager<IdentityUser> signInManager,
-    UserManager<IdentityUser> userManager) : PageModel
+    UserManager<IdentityUser> userManager,
+    StaffService staffService) : PageModel
 {
     [BindProperty]
     public LoginInput Input { get; set; } = new();
@@ -60,7 +62,7 @@ public class LoginModel(
         if (result.IsLockedOut)
         {
             var user = await userManager.FindByEmailAsync(Input.Email.Trim());
-            var isDeactivated = user?.LockoutEnd is DateTimeOffset end && end > DateTimeOffset.UtcNow.AddYears(10);
+            var isDeactivated = staffService.IsDeactivated(user);
             ModelState.AddModelError(
                 string.Empty,
                 isDeactivated

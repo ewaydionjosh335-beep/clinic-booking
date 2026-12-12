@@ -3,7 +3,11 @@
         return;
     }
 
-    function parseLocalDateTime(value) {
+    var pageLoadedClientMs = Date.now();
+
+    // Parse datetime-local values as pure wall-clock components in UTC milliseconds
+    // so day-of-week, hours, duration, and same-day checks never depend on device TZ or DST.
+    function parseWallClockMs(value) {
         if (!value) {
             return null;
         }
@@ -11,30 +15,104 @@
         if (!match) {
             return null;
         }
-        return new Date(
-            Number(match[1]),
-            Number(match[2]) - 1,
-            Number(match[3]),
-            Number(match[4]),
-            Number(match[5]),
-            Number(match[6] || 0)
-        );
+        var year = Number(match[1]);
+        var month = Number(match[2]);
+        var day = Number(match[3]);
+        var hour = Number(match[4]);
+        var minute = Number(match[5]);
+        var second = Number(match[6] || 0);
+        var ms = Date.UTC(year, month - 1, day, hour, minute, second);
+        var check = new Date(ms);
+        if (check.getUTCFullYear() !== year ||
+            check.getUTCMonth() !== month - 1 ||
+            check.getUTCDate() !== day ||
+            check.getUTCHours() !== hour ||
+            check.getUTCMinutes() !== minute ||
+            check.getUTCSeconds() !== second) {
+            return null;
+        }
+        return ms;
     }
 
-    function todayIsoDate() {
-        var now = new Date();
-        var m = String(now.getMonth() + 1).padStart(2, "0");
-        var d = String(now.getDate()).padStart(2, "0");
-        return now.getFullYear() + "-" + m + "-" + d;
+    function getClinicNow() {
+        var body = document.body;
+        var tz = (body && body.getAttribute("data-clinic-tz")) || "Asia/Manila";
+        var serverUtcAttr = body && body.getAttribute("data-clinic-now-utc-ms");
+        var serverUtcMs = serverUtcAttr !== null && serverUtcAttr !== "" ? Number(serverUtcAttr) : NaN;
+        var offsetAttr = body && body.getAttribute("data-clinic-offset-minutes");
+        var offsetMinutes = offsetAttr !== null && offsetAttr !== "" ? Number(offsetAttr) : 480;
+
+        var elapsedMs = Math.max(0, Date.now() - pageLoadedClientMs);
+        var nowUtcMs = Number.isFinite(serverUtcMs) ? serverUtcMs + elapsedMs : Date.now();
+
+        try {
+            var formatter = new Intl.DateTimeFormat("en-US", {
+                timeZone: tz,
+                year: "numeric",
+                month: "2-digit",
+                day: "2-digit",
+                hour: "2-digit",
+                minute: "2-digit",
+                second: "2-digit",
+                hourCycle: "h23"
+            });
+            var parts = formatter.formatToParts(new Date(nowUtcMs));
+            var map = {};
+            for (var i = 0; i < parts.length; i++) {
+                map[parts[i].type] = parts[i].value;
+            }
+            var year = Number(map.year);
+            var month = Number(map.month);
+            var day = Number(map.day);
+            var hour = Number(map.hour) % 24;
+            var minute = Number(map.minute);
+            var second = Number(map.second);
+            return {
+                isoDate: String(year).padStart(4, "0") + "-" +
+                    String(month).padStart(2, "0") + "-" +
+                    String(day).padStart(2, "0"),
+                wallClockMs: Date.UTC(year, month - 1, day, hour, minute, second)
+            };
+        } catch (e) {
+            var fallbackMs = nowUtcMs + (Number.isFinite(offsetMinutes) ? offsetMinutes : 480) * 60000;
+            var d = new Date(fallbackMs);
+            var fYear = d.getUTCFullYear();
+            var fMonth = d.getUTCMonth() + 1;
+            var fDay = d.getUTCDate();
+            return {
+                isoDate: String(fYear).padStart(4, "0") + "-" +
+                    String(fMonth).padStart(2, "0") + "-" +
+                    String(fDay).padStart(2, "0"),
+                wallClockMs: Date.UTC(fYear, fMonth - 1, fDay, d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds())
+            };
+        }
     }
 
-    $.validator.addMethod("notinfuture", function (value, element) {
+    function isSameUtcDate(msA, msB) {
+        var a = new Date(msA);
+        var b = new Date(msB);
+        return a.getUTCFullYear() === b.getUTCFullYear() &&
+            a.getUTCMonth() === b.getUTCMonth() &&
+            a.getUTCDate() === b.getUTCDate();
+    }
+
+    $.validator.addMethod("notinfuture", function (value, element, params) {
         if (this.optional(element)) {
             return true;
         }
-        return value <= todayIsoDate();
+        var maxDate = (params && params.max) ? params.max : getClinicNow().isoDate;
+        if (document.body && document.body.hasAttribute("data-clinic-tz")) {
+            var liveClinicDate = getClinicNow().isoDate;
+            if (liveClinicDate > maxDate) {
+                maxDate = liveClinicDate;
+            }
+        }
+        return value <= maxDate;
     });
-    $.validator.unobtrusive.adapters.addBool("notinfuture");
+    $.validator.unobtrusive.adapters.add("notinfuture", ["max"], function (options) {
+        options.rules["notinfuture"] = { max: options.params.max };
+        options.messages["notinfuture"] = options.message;
+    });
 
     $.validator.addMethod("futuretime", function (value, element, params) {
         if (this.optional(element)) {
@@ -46,8 +124,8 @@
                 return true;
             }
         }
-        var dt = parseLocalDateTime(value);
-        return dt !== null && dt > new Date();
+        var wallMs = parseWallClockMs(value);
+        return wallMs !== null && wallMs > getClinicNow().wallClockMs;
     });
     $.validator.unobtrusive.adapters.add("futuretime", ["origstart", "origend", "end"], function (options) {
         options.rules["futuretime"] = {
@@ -66,9 +144,9 @@
         if (!startVal) {
             return true;
         }
-        var start = parseLocalDateTime(startVal);
-        var end = parseLocalDateTime(value);
-        return start !== null && end !== null && end > start;
+        var startMs = parseWallClockMs(startVal);
+        var endMs = parseWallClockMs(value);
+        return startMs !== null && endMs !== null && endMs > startMs;
     });
     $.validator.unobtrusive.adapters.add("afterstart", ["other"], function (options) {
         options.rules["afterstart"] = { other: options.params.other };
@@ -83,12 +161,12 @@
         if (!startVal) {
             return true;
         }
-        var start = parseLocalDateTime(startVal);
-        var end = parseLocalDateTime(value);
-        if (!start || !end || end <= start) {
+        var startMs = parseWallClockMs(startVal);
+        var endMs = parseWallClockMs(value);
+        if (startMs === null || endMs === null || endMs <= startMs) {
             return true;
         }
-        var minutes = (end - start) / 60000;
+        var minutes = (endMs - startMs) / 60000;
         return minutes >= 15 && minutes <= 120;
     });
     $.validator.unobtrusive.adapters.add("duration", ["other"], function (options) {
@@ -100,19 +178,23 @@
         if (this.optional(element)) {
             return true;
         }
-        var dt = parseLocalDateTime(value);
-        if (!dt || dt.getDay() === 0) {
+        var wallMs = parseWallClockMs(value);
+        if (wallMs === null) {
             return false;
         }
-        var minutes = dt.getHours() * 60 + dt.getMinutes();
+        var dt = new Date(wallMs);
+        if (dt.getUTCDay() === 0) {
+            return false;
+        }
+        var minutes = dt.getUTCHours() * 60 + dt.getUTCMinutes();
         if (minutes < 8 * 60 || minutes > 17 * 60) {
             return false;
         }
         if (params && params.other) {
             var otherVal = $(params.other).val();
             if (otherVal) {
-                var other = parseLocalDateTime(otherVal);
-                if (other && other.toDateString() !== dt.toDateString()) {
+                var otherMs = parseWallClockMs(otherVal);
+                if (otherMs !== null && !isSameUtcDate(otherMs, wallMs)) {
                     return false;
                 }
             }

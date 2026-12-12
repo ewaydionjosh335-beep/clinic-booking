@@ -6,7 +6,7 @@ namespace ClinicBooking.Services;
 
 public record TimeSlot(DateTime Start, DateTime End);
 
-public class AvailabilityService(AppDbContext db)
+public class AvailabilityService(AppDbContext db, ClinicClock clock)
 {
     public static bool Overlaps(
         DateTime newStart,
@@ -84,7 +84,7 @@ public class AvailabilityService(AppDbContext db)
 
         var dayOpen = date.ToDateTime(TimeOnly.FromTimeSpan(ClinicValidationService.ClinicOpenTime));
         var dayClose = date.ToDateTime(TimeOnly.FromTimeSpan(ClinicValidationService.ClinicCloseTime));
-        var referenceNow = now ?? DateTime.Now;
+        var referenceNow = now ?? clock.Now;
 
         var cursor = dayOpen;
         if (referenceNow > cursor)

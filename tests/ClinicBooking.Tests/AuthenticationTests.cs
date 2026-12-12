@@ -36,6 +36,9 @@ public class AuthenticationTests : IDisposable
             })
             .AddRoles<IdentityRole>()
             .AddEntityFrameworkStores<AppDbContext>();
+        services.AddSingleton<TimeProvider>(
+            new FakeTimeProvider(new DateTimeOffset(2026, 12, 11, 2, 0, 0, TimeSpan.Zero)));
+        services.AddSingleton(sp => ClinicClock.Create(sp.GetRequiredService<TimeProvider>()));
         services.AddScoped<AccountService>();
 
         var config = new ConfigurationBuilder()

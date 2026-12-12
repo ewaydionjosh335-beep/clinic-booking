@@ -48,9 +48,9 @@ namespace ClinicBooking.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DoctorId");
+                    b.HasIndex("DoctorId", "StartTime");
 
-                    b.HasIndex("PatientId");
+                    b.HasIndex("PatientId", "StartTime");
 
                     b.ToTable("Appointments");
                 });

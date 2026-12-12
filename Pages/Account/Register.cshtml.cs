@@ -11,8 +11,10 @@ namespace ClinicBooking.Pages.Account;
 [AllowAnonymous]
 public class RegisterModel(
     AccountService accountService,
-    SignInManager<IdentityUser> signInManager) : PageModel
+    SignInManager<IdentityUser> signInManager,
+    ClinicClock clock) : PageModel
 {
+    public DateOnly ClinicToday => clock.Today;
     [BindProperty]
     public RegisterInput Input { get; set; } = new();
 

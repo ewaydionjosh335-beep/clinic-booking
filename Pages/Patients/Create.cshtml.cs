@@ -7,8 +7,9 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace ClinicBooking.Pages.Patients;
 
 [Authorize(Roles = Roles.AdminOrStaff)]
-public class CreateModel(PatientService patientService) : PageModel
+public class CreateModel(PatientService patientService, ClinicClock clock) : PageModel
 {
+    public DateOnly ClinicToday => clock.Today;
     [BindProperty]
     public Patient Patient { get; set; } = new();
 

@@ -14,8 +14,18 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AllowAnonymousToPage("/Account/AccessDenied");
     options.Conventions.AllowAnonymousToPage("/Error");
 });
+var rawConnectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
+var resolvedConnectionString = DatabaseStartupService.ResolveConnectionString(
+    rawConnectionString,
+    builder.Environment.ContentRootPath);
+
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseSqlite(resolvedConnectionString));
+
+builder.Services.Configure<ClinicOptions>(builder.Configuration.GetSection(ClinicOptions.SectionName));
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ClinicClock>();
 
 builder.Services.AddIdentity<IdentityUser, IdentityRole>(options =>
     {
@@ -45,6 +55,14 @@ builder.Services.AddScoped<AvailabilityService>();
 builder.Services.AddScoped<AppointmentService>();
 
 var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    await DatabaseStartupService.MigrateWithBackupAsync(
+        app.Services,
+        resolvedConnectionString,
+        app.Environment.ContentRootPath);
+}
 
 await IdentitySeeder.SeedAsync(app.Services);
 if (app.Environment.IsDevelopment())

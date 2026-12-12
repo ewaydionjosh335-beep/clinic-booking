@@ -47,7 +47,7 @@ public class RescheduleModel(
             return RedirectToPage("./Details", new { id });
         }
 
-        if (!isStaffOrAdmin && appointment.StartTime <= DateTime.Now)
+        if (!isStaffOrAdmin && !appointmentService.CanModify(appointment, isStaffOrAdmin: false))
         {
             TempData["ErrorMessage"] = "You can only reschedule future appointments.";
             return RedirectToPage("./Details", new { id });

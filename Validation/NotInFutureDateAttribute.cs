@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using ClinicBooking.Services;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ClinicBooking.Validation;
 
@@ -19,7 +20,8 @@ public sealed class NotInFutureDateAttribute : ValidationAttribute, IClientModel
             return ValidationResult.Success;
         }
 
-        var error = ClinicValidationService.ValidateDateOfBirth(date);
+        var clock = validationContext.GetService(typeof(ClinicClock)) as ClinicClock ?? ClinicClock.Create();
+        var error = ClinicValidationService.ValidateDateOfBirth(date, clock);
         return error is null ? ValidationResult.Success : new ValidationResult(error);
     }
 
@@ -27,5 +29,11 @@ public sealed class NotInFutureDateAttribute : ValidationAttribute, IClientModel
     {
         context.Attributes.TryAdd("data-val", "true");
         context.Attributes.TryAdd("data-val-notinfuture", ErrorMessageString);
+
+        var clock = context.ActionContext.HttpContext.RequestServices.GetService<ClinicClock>();
+        if (clock is not null)
+        {
+            context.Attributes.TryAdd("data-val-notinfuture-max", clock.Today.ToString("yyyy-MM-dd"));
+        }
     }
 }

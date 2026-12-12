@@ -9,7 +9,8 @@ public class IndexModel(
     AppointmentService appointmentService,
     PatientService patientService,
     DoctorService doctorService,
-    StaffService staffService) : PageModel
+    StaffService staffService,
+    ClinicClock clock) : PageModel
 {
     public DateOnly Today { get; private set; }
     public bool IsAdmin { get; private set; }
@@ -28,7 +29,7 @@ public class IndexModel(
 
     public async Task OnGetAsync()
     {
-        Today = DateOnly.FromDateTime(DateTime.Today);
+        Today = clock.Today;
         IsAdmin = User.IsInRole(Roles.Admin);
         IsStaffOrAdmin = User.IsStaffOrAdmin();
 
@@ -52,7 +53,7 @@ public class IndexModel(
         }
 
         var allOwn = await appointmentService.GetAllAsync(patientId: OwnPatient.Id);
-        var now = DateTime.Now;
+        var now = clock.Now;
         UpcomingAppointments = allOwn
             .Where(a => a.Status == AppointmentStatus.Scheduled && a.StartTime > now)
             .OrderBy(a => a.StartTime)

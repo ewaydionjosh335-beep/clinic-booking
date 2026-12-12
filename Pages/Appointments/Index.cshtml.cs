@@ -25,6 +25,9 @@ public class IndexModel(
 
     public bool HasFilters => Date.HasValue || DoctorId.HasValue || Status.HasValue;
 
+    public bool CanModify(Appointment appointment) =>
+        appointmentService.CanModify(appointment, User.IsStaffOrAdmin());
+
     public async Task<IActionResult> OnGetAsync()
     {
         int? scopedPatientId = null;

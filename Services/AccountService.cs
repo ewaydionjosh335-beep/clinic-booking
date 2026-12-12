@@ -17,11 +17,12 @@ public record AccountResult(bool Success, string? Error = null, IdentityUser? Us
 
 public class AccountService(
     AppDbContext db,
-    UserManager<IdentityUser> userManager)
+    UserManager<IdentityUser> userManager,
+    ClinicClock clock)
 {
     public async Task<AccountResult> RegisterPatientAsync(RegisterPatientRequest request)
     {
-        var dobError = ClinicValidationService.ValidateDateOfBirth(request.DateOfBirth);
+        var dobError = ClinicValidationService.ValidateDateOfBirth(request.DateOfBirth, clock);
         if (dobError is not null)
         {
             return new AccountResult(false, dobError);
@@ -75,7 +76,7 @@ public class AccountService(
                 Email = email,
                 Phone = request.Phone.Trim(),
                 DateOfBirth = request.DateOfBirth,
-                CreatedAt = DateTime.UtcNow,
+                CreatedAt = clock.UtcNow,
                 UserId = user.Id
             };
 

@@ -1,4 +1,5 @@
 ﻿@using ClinicBooking.Models
+@inject ClinicBooking.Services.ClinicClock ClinicClock
 @{
     var currentPage = ViewContext.RouteData.Values["page"]?.ToString() ?? string.Empty;
     var isAuthenticated = User.Identity?.IsAuthenticated == true;
@@ -25,7 +26,10 @@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/ClinicBooking.styles.css" asp-append-version="true" />
 </head>
-<body class="d-flex flex-column min-vh-100">
+<body class="d-flex flex-column min-vh-100"
+      data-clinic-tz="@ClinicClock.IanaTimeZoneId"
+      data-clinic-now-utc-ms="@ClinicClock.UtcNowOffset.ToUnixTimeMilliseconds()"
+      data-clinic-offset-minutes="@((int)ClinicClock.CurrentUtcOffset.TotalMinutes)">
     <header>
         <nav class="navbar navbar-expand-md navbar-light bg-white border-bottom box-shadow mb-3">
             <div class="container">

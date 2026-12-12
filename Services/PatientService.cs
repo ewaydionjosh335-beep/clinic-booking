@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ClinicBooking.Services;
 
-public class PatientService(AppDbContext db)
+public class PatientService(AppDbContext db, ClinicClock clock)
 {
     public async Task<List<Patient>> GetAllAsync(string? search = null)
     {
@@ -37,7 +37,7 @@ public class PatientService(AppDbContext db)
 
     public async Task<Patient> CreateAsync(Patient patient)
     {
-        patient.CreatedAt = DateTime.UtcNow;
+        patient.CreatedAt = clock.UtcNow;
         db.Patients.Add(patient);
         await db.SaveChangesAsync();
         return patient;

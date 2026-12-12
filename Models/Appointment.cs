@@ -39,5 +39,5 @@ public class Appointment
     public string Reason { get; set; } = string.Empty;
 
     public AppointmentStatus Status { get; set; } = AppointmentStatus.Scheduled;
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; }
 }

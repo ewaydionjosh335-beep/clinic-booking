@@ -28,7 +28,7 @@ public class Patient
     [Display(Name = "Date of Birth")]
     public DateOnly DateOfBirth { get; set; }
 
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; }
 
     public string? UserId { get; set; }
     public IdentityUser? User { get; set; }

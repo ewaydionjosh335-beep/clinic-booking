@@ -7,10 +7,12 @@ public static class ClinicValidationService
     public const int MinDurationMinutes = 15;
     public const int MaxDurationMinutes = 120;
 
-    public static string? ValidateDateOfBirth(DateOnly dateOfBirth, DateOnly? today = null)
+    public static string? ValidateDateOfBirth(DateOnly dateOfBirth, ClinicClock clock) =>
+        ValidateDateOfBirth(dateOfBirth, clock.Today);
+
+    public static string? ValidateDateOfBirth(DateOnly dateOfBirth, DateOnly today)
     {
-        var referenceDate = today ?? DateOnly.FromDateTime(DateTime.Today);
-        return dateOfBirth > referenceDate
+        return dateOfBirth > today
             ? "Date of birth cannot be in the future."
             : null;
     }
@@ -18,13 +20,19 @@ public static class ClinicValidationService
     public static List<string> ValidateAppointmentTimes(
         DateTime startTime,
         DateTime endTime,
-        bool requireFuture = true,
-        DateTime? now = null)
+        ClinicClock clock,
+        bool requireFuture = true) =>
+        ValidateAppointmentTimes(startTime, endTime, requireFuture, clock.Now);
+
+    public static List<string> ValidateAppointmentTimes(
+        DateTime startTime,
+        DateTime endTime,
+        bool requireFuture,
+        DateTime now)
     {
         var errors = new List<string>();
-        var referenceNow = now ?? DateTime.Now;
 
-        if (requireFuture && startTime <= referenceNow)
+        if (requireFuture && startTime <= now)
         {
             errors.Add("Appointment start time must be in the future.");
         }

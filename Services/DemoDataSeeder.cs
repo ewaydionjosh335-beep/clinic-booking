@@ -16,10 +16,11 @@ public static class DemoDataSeeder
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
         var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
+        var clock = scope.ServiceProvider.GetRequiredService<ClinicClock>();
         var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DemoDataSeeder");
 
         await SeedDemoPatientAccountAsync(db, userManager, config, logger);
-        await SeedDemoAppointmentsAsync(db);
+        await SeedDemoAppointmentsAsync(db, clock);
     }
 
     private static async Task SeedDemoPatientAccountAsync(
@@ -86,7 +87,7 @@ public static class DemoDataSeeder
         }
     }
 
-    private static async Task SeedDemoAppointmentsAsync(AppDbContext db)
+    private static async Task SeedDemoAppointmentsAsync(AppDbContext db, ClinicClock clock)
     {
         // Seed demo appointments once; skip if already seeded or base doctors/patients were removed.
         if (await db.Appointments.AnyAsync(a => a.Reason == SeedMarkerReason))
@@ -101,13 +102,13 @@ public static class DemoDataSeeder
             return;
         }
 
-        var today = AdjustToClinicDay(DateTime.Today, forward: true);
+        var today = AdjustToClinicDay(clock.Today.ToDateTime(TimeOnly.MinValue), forward: true);
         var nextDay1 = NextClinicDay(today, 1);
         var nextDay2 = NextClinicDay(today, 2);
         var prevDay1 = PrevClinicDay(today, 1);
         var prevDay2 = PrevClinicDay(today, 2);
         var prevDay5 = PrevClinicDay(today, 5);
-        var createdAt = DateTime.UtcNow;
+        var createdAt = clock.UtcNow;
 
         var candidates = new List<Appointment>
         {

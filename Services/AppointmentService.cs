@@ -16,8 +16,12 @@ public class AppointmentService(
     AppDbContext db,
     AvailabilityService availability,
     IEmailService emailService,
+    ClinicClock clock,
     ILogger<AppointmentService> logger)
 {
+    public bool CanModify(Appointment appointment, bool isStaffOrAdmin) =>
+        appointment.Status == AppointmentStatus.Scheduled &&
+        (isStaffOrAdmin || appointment.StartTime > clock.Now);
     public async Task<List<Appointment>> GetAllAsync(
         DateOnly? date = null,
         int? doctorId = null,
@@ -67,7 +71,7 @@ public class AppointmentService(
     public async Task<AppointmentResult> CreateAsync(Appointment appointment, bool isPatientActor = false)
     {
         var timeErrors = ClinicValidationService.ValidateAppointmentTimes(
-            appointment.StartTime, appointment.EndTime, requireFuture: true);
+            appointment.StartTime, appointment.EndTime, clock, requireFuture: true);
         if (timeErrors.Count > 0)
         {
             return new AppointmentResult(false, string.Join(" ", timeErrors));
@@ -104,7 +108,7 @@ public class AppointmentService(
             }
 
             appointment.Status = AppointmentStatus.Scheduled;
-            appointment.CreatedAt = DateTime.UtcNow;
+            appointment.CreatedAt = clock.UtcNow;
 
             db.Appointments.Add(appointment);
             await db.SaveChangesAsync();
@@ -139,7 +143,7 @@ public class AppointmentService(
 
             timeChanged = existing.StartTime != appointment.StartTime || existing.EndTime != appointment.EndTime;
             var timeErrors = ClinicValidationService.ValidateAppointmentTimes(
-                appointment.StartTime, appointment.EndTime, requireFuture: timeChanged);
+                appointment.StartTime, appointment.EndTime, clock, requireFuture: timeChanged);
             if (timeErrors.Count > 0)
             {
                 return new AppointmentResult(false, string.Join(" ", timeErrors));
@@ -199,7 +203,7 @@ public class AppointmentService(
         bool isPatientActor = false,
         DateTime? now = null)
     {
-        var referenceNow = now ?? DateTime.Now;
+        var referenceNow = now ?? clock.Now;
         var timeErrors = ClinicValidationService.ValidateAppointmentTimes(
             startTime, endTime, requireFuture: true, now: referenceNow);
         if (timeErrors.Count > 0)
@@ -266,7 +270,7 @@ public class AppointmentService(
             return new AppointmentResult(false, "Only scheduled appointments can be cancelled.");
         }
 
-        if (isPatientActor && existing.StartTime <= (now ?? DateTime.Now))
+        if (isPatientActor && existing.StartTime <= (now ?? clock.Now))
         {
             return new AppointmentResult(false, "You can only cancel future appointments.");
         }

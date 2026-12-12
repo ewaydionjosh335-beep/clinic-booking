@@ -26,6 +26,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
         modelBuilder.Entity<Appointment>(entity =>
         {
+            entity.HasIndex(a => new { a.DoctorId, a.StartTime });
+            entity.HasIndex(a => new { a.PatientId, a.StartTime });
+
             entity.HasOne(a => a.Patient)
                 .WithMany(p => p.Appointments)
                 .HasForeignKey(a => a.PatientId)

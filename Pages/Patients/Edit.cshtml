@@ -40,7 +40,7 @@
             <div class="mb-3">
                 <label asp-for="Patient.DateOfBirth" class="form-label">Date of Birth</label>
                 <input asp-for="Patient.DateOfBirth" asp-format="{0:yyyy-MM-dd}" type="date" class="form-control"
-                       max="@DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd")" />
+                       max="@Model.ClinicToday.ToString("yyyy-MM-dd")" />
                 <span asp-validation-for="Patient.DateOfBirth" class="text-danger"></span>
             </div>
 

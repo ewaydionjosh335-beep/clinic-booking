@@ -5,8 +5,9 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace ClinicBooking.Pages.Patients;
 
-public class EditModel(PatientService patientService) : PageModel
+public class EditModel(PatientService patientService, ClinicClock clock) : PageModel
 {
+    public DateOnly ClinicToday => clock.Today;
     [BindProperty]
     public Patient Patient { get; set; } = new();
 

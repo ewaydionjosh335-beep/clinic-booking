@@ -86,7 +86,7 @@ else
                             @if (appt.Status == AppointmentStatus.Scheduled)
                             {
                                 var isStaffOrAdmin = User.IsStaffOrAdmin();
-                                var canModify = isStaffOrAdmin || appt.StartTime > DateTime.Now;
+                                var canModify = Model.CanModify(appt);
 
                                 if (isStaffOrAdmin)
                                 {

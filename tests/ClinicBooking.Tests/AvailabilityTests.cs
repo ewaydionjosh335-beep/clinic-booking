@@ -11,12 +11,13 @@ public class AvailabilityTests : IDisposable
 {
     private readonly SqliteConnection _connection;
     private readonly AppDbContext _db;
+    private readonly ClinicClock _clock;
     private readonly AvailabilityService _availability;
     private readonly FakeEmailService _email = new();
     private readonly AppointmentService _appointments;
 
-    // A future Monday well ahead of current wall-clock time so CreateAsync/RescheduleAsync future checks pass.
-    private static readonly DateOnly FutureMonday = new(2027, 1, 11);
+    // Fixed future Monday relative to the fake clock (2026-12-07 08:00 Asia/Manila).
+    private static readonly DateOnly FutureMonday = new(2026, 12, 14);
 
     public AvailabilityTests()
     {
@@ -30,11 +31,13 @@ public class AvailabilityTests : IDisposable
         _db = new AppDbContext(options);
         _db.Database.EnsureCreated();
 
-        _availability = new AvailabilityService(_db);
+        _clock = ClinicClock.Create(new FakeTimeProvider(new DateTimeOffset(2026, 12, 7, 0, 0, 0, TimeSpan.Zero)));
+        _availability = new AvailabilityService(_db, _clock);
         _appointments = new AppointmentService(
             _db,
             _availability,
             _email,
+            _clock,
             NullLogger<AppointmentService>.Instance);
     }
 
