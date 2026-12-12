@@ -280,24 +280,19 @@ public class TimeZoneAndDatabaseTests
 
             await using var provider = services.BuildServiceProvider();
 
-            // Migrate only to the prior migration (before composite indexes).
+            // Migrate only to the prior migration (before composite indexes and later columns).
             using (var setupScope = provider.CreateScope())
             {
                 var db = setupScope.ServiceProvider.GetRequiredService<AppDbContext>();
                 var migrator = db.Database.GetService<IMigrator>();
                 await migrator.MigrateAsync("20261211110705_AddIdentityAndPatientUserId");
 
-                db.Appointments.Add(new Appointment
-                {
-                    PatientId = 1,
-                    DoctorId = 1,
-                    StartTime = new DateTime(2026, 12, 12, 9, 0, 0),
-                    EndTime = new DateTime(2026, 12, 12, 9, 30, 0),
-                    Reason = "Preserve my local time",
-                    Status = AppointmentStatus.Scheduled,
-                    CreatedAt = new DateTime(2026, 12, 11, 10, 55, 19, DateTimeKind.Utc)
-                });
-                await db.SaveChangesAsync();
+                // Insert a pre-migration appointment using the older schema directly.
+                await db.Database.ExecuteSqlRawAsync(
+                    """
+                    INSERT INTO Appointments (PatientId, DoctorId, StartTime, EndTime, Reason, Status, CreatedAt)
+                    VALUES (1, 1, '2026-12-12 09:00:00', '2026-12-12 09:30:00', 'Preserve my local time', 0, '2026-12-11 10:55:19')
+                    """);
             }
 
             // Apply pending migrations with automatic backup.
@@ -331,6 +326,7 @@ public class TimeZoneAndDatabaseTests
                 Assert.Equal(new DateTime(2026, 12, 12, 9, 0, 0), appt.StartTime);
                 Assert.Equal(new DateTime(2026, 12, 12, 9, 30, 0), appt.EndTime);
                 Assert.Equal(new DateTime(2026, 12, 11, 10, 55, 19), appt.CreatedAt);
+                Assert.Null(appt.ClinicServiceId);
             }
 
             var indexColumns = await GetTableIndexColumnsAsync(dbFilePath, "Appointments");

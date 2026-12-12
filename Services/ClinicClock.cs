@@ -7,6 +7,9 @@ public sealed class ClinicOptions
     public const string SectionName = "Clinic";
 
     public string TimeZoneId { get; set; } = ClinicClock.DefaultTimeZoneId;
+    public int MinimumNoticeMinutes { get; set; } = 120;
+    public int BookingWindowDays { get; set; } = 60;
+    public int SlotIntervalMinutes { get; set; } = 15;
 }
 
 public class ClinicClock

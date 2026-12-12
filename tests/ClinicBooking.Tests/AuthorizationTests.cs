@@ -22,6 +22,7 @@ public class AuthorizationTests : IDisposable
     private readonly ClinicClock _clock;
     private readonly PatientService _patientService;
     private readonly DoctorService _doctorService;
+    private readonly ClinicServiceCatalog _serviceCatalog;
     private readonly AvailabilityService _availabilityService;
     private readonly AppointmentService _appointmentService;
 
@@ -54,6 +55,7 @@ public class AuthorizationTests : IDisposable
         _clock = ClinicClock.Create(new FakeTimeProvider(new DateTimeOffset(2026, 12, 7, 0, 0, 0, TimeSpan.Zero)));
         _patientService = new PatientService(_db, _clock);
         _doctorService = new DoctorService(_db);
+        _serviceCatalog = new ClinicServiceCatalog(_db);
         _availabilityService = new AvailabilityService(_db, _clock);
         _appointmentService = new AppointmentService(
             _db,
@@ -69,6 +71,9 @@ public class AuthorizationTests : IDisposable
     [InlineData(typeof(Pages.Doctors.DeleteModel), Roles.Admin)]
     [InlineData(typeof(Pages.Doctors.ScheduleModel), Roles.Admin)]
     [InlineData(typeof(Pages.Holidays.IndexModel), Roles.Admin)]
+    [InlineData(typeof(Pages.ClinicServices.IndexModel), Roles.Admin)]
+    [InlineData(typeof(Pages.ClinicServices.CreateModel), Roles.Admin)]
+    [InlineData(typeof(Pages.ClinicServices.EditModel), Roles.Admin)]
     [InlineData(typeof(Pages.Doctors.IndexModel), Roles.AdminOrStaff)]
     [InlineData(typeof(Pages.Doctors.DetailsModel), Roles.AdminOrStaff)]
     [InlineData(typeof(Pages.Patients.IndexModel), Roles.AdminOrStaff)]
@@ -129,16 +134,18 @@ public class AuthorizationTests : IDisposable
     {
         var patient1User = MakePrincipal("user-p1", Roles.Patient);
         var create = AttachContext(
-            new Pages.Appointments.CreateModel(_appointmentService, _availabilityService, _patientService, _doctorService, _clock),
+            new Pages.Appointments.CreateModel(
+                _appointmentService, _availabilityService, _patientService, _doctorService, _serviceCatalog, _clock),
             patient1User);
 
-        // Tamper with posted PatientId = 2
-        create.Appointment = new Appointment
+        // Tamper with posted Appointment.PatientId = 2 while submitting patient slot booking
+        create.Appointment = new Appointment { PatientId = 2 };
+        create.PatientBooking = new Pages.Appointments.CreateModel.PatientSlotBookingInput
         {
-            PatientId = 2,
+            ServiceId = 1, // General Consultation (30 min)
             DoctorId = 1,
-            StartTime = FutureMonday.ToDateTime(new TimeOnly(10, 0)),
-            EndTime = FutureMonday.ToDateTime(new TimeOnly(10, 30)),
+            Date = FutureMonday,
+            SlotStart = FutureMonday.ToDateTime(new TimeOnly(10, 0)).ToString("yyyy-MM-ddTHH:mm"),
             Reason = "Annual checkup"
         };
 
@@ -147,6 +154,9 @@ public class AuthorizationTests : IDisposable
 
         var saved = await _db.Appointments.AsNoTracking().SingleAsync();
         Assert.Equal(1, saved.PatientId);
+        Assert.Equal(1, saved.ClinicServiceId);
+        Assert.Equal(FutureMonday.ToDateTime(new TimeOnly(10, 0)), saved.StartTime);
+        Assert.Equal(FutureMonday.ToDateTime(new TimeOnly(10, 30)), saved.EndTime);
     }
 
     [Fact]
@@ -195,7 +205,7 @@ public class AuthorizationTests : IDisposable
         Assert.IsType<ForbidResult>(await index.OnPostCancelAsync(mayaAppt.Id));
 
         var reschedule = AttachContext(
-            new Pages.Appointments.RescheduleModel(_appointmentService, _availabilityService, _patientService),
+            new Pages.Appointments.RescheduleModel(_appointmentService, _availabilityService, _patientService, _clock),
             patient1User);
         Assert.IsType<ForbidResult>(await reschedule.OnGetAsync(mayaAppt.Id));
         reschedule.Id = mayaAppt.Id;

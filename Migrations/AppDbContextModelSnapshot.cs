@@ -23,6 +23,9 @@ namespace ClinicBooking.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("ClinicServiceId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -47,6 +50,8 @@ namespace ClinicBooking.Migrations
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ClinicServiceId");
 
                     b.HasIndex("DoctorId", "StartTime");
 
@@ -78,6 +83,61 @@ namespace ClinicBooking.Migrations
                         .IsUnique();
 
                     b.ToTable("ClinicHolidays");
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.ClinicService", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("DurationMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("ClinicServices");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            DurationMinutes = 30,
+                            IsActive = true,
+                            Name = "General Consultation"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            DurationMinutes = 15,
+                            IsActive = true,
+                            Name = "Follow-up Visit"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            DurationMinutes = 45,
+                            IsActive = true,
+                            Name = "Physical Examination"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            DurationMinutes = 60,
+                            IsActive = true,
+                            Name = "Specialist Consultation"
+                        });
                 });
 
             modelBuilder.Entity("ClinicBooking.Models.Doctor", b =>
@@ -489,6 +549,11 @@ namespace ClinicBooking.Migrations
 
             modelBuilder.Entity("ClinicBooking.Models.Appointment", b =>
                 {
+                    b.HasOne("ClinicBooking.Models.ClinicService", "ClinicService")
+                        .WithMany("Appointments")
+                        .HasForeignKey("ClinicServiceId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ClinicBooking.Models.Doctor", "Doctor")
                         .WithMany("Appointments")
                         .HasForeignKey("DoctorId")
@@ -500,6 +565,8 @@ namespace ClinicBooking.Migrations
                         .HasForeignKey("PatientId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("ClinicService");
 
                     b.Navigation("Doctor");
 
@@ -587,6 +654,11 @@ namespace ClinicBooking.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.ClinicService", b =>
+                {
+                    b.Navigation("Appointments");
                 });
 
             modelBuilder.Entity("ClinicBooking.Models.Doctor", b =>

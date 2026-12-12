@@ -1,0 +1,43 @@
+@page "{id:int}"
+@model ClinicBooking.Pages.ClinicServices.EditModel
+@{
+    ViewData["Title"] = "Edit Service";
+}
+
+<h1>Edit Clinic Service</h1>
+
+<div class="row">
+    <div class="col-md-6">
+        <form method="post">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+            <input type="hidden" asp-for="Service.Id" />
+
+            <div class="mb-3">
+                <label asp-for="Service.Name" class="form-label">Service Name</label>
+                <input asp-for="Service.Name" class="form-control" />
+                <span asp-validation-for="Service.Name" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Service.DurationMinutes" class="form-label">Duration (minutes)</label>
+                <input asp-for="Service.DurationMinutes" type="number" min="15" max="120" step="5" class="form-control" />
+                <span asp-validation-for="Service.DurationMinutes" class="text-danger"></span>
+                <div class="form-text">Between 15 and 120 minutes. Changing duration does not alter existing appointments.</div>
+            </div>
+
+            <div class="form-check mb-3">
+                <input asp-for="Service.IsActive" class="form-check-input" />
+                <label asp-for="Service.IsActive" class="form-check-label">Active (available for booking)</label>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Save Changes</button>
+                <a asp-page="./Index" class="btn btn-secondary">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

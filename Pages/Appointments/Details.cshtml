@@ -30,6 +30,18 @@
         <span class="text-muted">(@Model.Appointment.Doctor?.Specialization)</span>
     </dd>
 
+    <dt class="col-sm-3">Service</dt>
+    <dd class="col-sm-9">
+        @if (Model.Appointment.ClinicService is not null)
+        {
+            @($"{Model.Appointment.ClinicService.Name} ({Model.Appointment.ClinicService.DurationMinutes} min)")
+        }
+        else
+        {
+            <span class="text-muted">&mdash;</span>
+        }
+    </dd>
+
     <dt class="col-sm-3">Start Time</dt>
     <dd class="col-sm-9">@Model.Appointment.StartTime.ToString("yyyy-MM-dd HH:mm")</dd>
 

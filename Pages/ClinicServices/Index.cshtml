@@ -1,0 +1,70 @@
+@page
+@model ClinicBooking.Pages.ClinicServices.IndexModel
+@{
+    ViewData["Title"] = "Clinic Services";
+}
+
+<div class="page-header mb-3">
+    <h1 class="mb-0">Clinic Services</h1>
+    <div class="page-actions">
+        <a asp-page="./Create" class="btn btn-primary">Add Service</a>
+    </div>
+</div>
+
+@if (Model.Services.Count == 0)
+{
+    <div class="alert alert-info">No clinic services configured yet. Add one so patients can book slots.</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped align-middle responsive-cards">
+            <thead>
+                <tr>
+                    <th>Service Name</th>
+                    <th>Duration</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var service in Model.Services)
+                {
+                    <tr>
+                        <td data-label="Service Name" class="fw-semibold">@service.Name</td>
+                        <td data-label="Duration">@service.DurationMinutes min</td>
+                        <td data-label="Status">
+                            @if (service.IsActive)
+                            {
+                                <span class="badge bg-success">Active</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary">Inactive</span>
+                            }
+                        </td>
+                        <td class="text-end text-lg-nowrap actions-cell">
+                            <a asp-page="./Edit" asp-route-id="@service.Id" class="btn btn-sm btn-outline-primary">Edit</a>
+                            @if (service.IsActive)
+                            {
+                                <form method="post" asp-page-handler="ToggleActive" asp-route-id="@service.Id" asp-route-activate="false" class="d-md-inline">
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary">Deactivate</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <form method="post" asp-page-handler="ToggleActive" asp-route-id="@service.Id" asp-route-activate="true" class="d-md-inline">
+                                    <button type="submit" class="btn btn-sm btn-outline-success">Activate</button>
+                                </form>
+                            }
+                            <form method="post" asp-page-handler="Delete" asp-route-id="@service.Id" class="d-md-inline"
+                                  onsubmit="return confirm('Delete this service?');">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

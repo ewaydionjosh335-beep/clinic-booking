@@ -13,6 +13,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<DoctorSchedule> DoctorSchedules => Set<DoctorSchedule>();
     public DbSet<DoctorLeave> DoctorLeaves => Set<DoctorLeave>();
     public DbSet<ClinicHoliday> ClinicHolidays => Set<ClinicHoliday>();
+    public DbSet<ClinicService> ClinicServices => Set<ClinicService>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -41,6 +42,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
                 .WithMany(d => d.Appointments)
                 .HasForeignKey(a => a.DoctorId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(a => a.ClinicService)
+                .WithMany(s => s.Appointments)
+                .HasForeignKey(a => a.ClinicServiceId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ClinicService>(entity =>
+        {
+            entity.HasIndex(s => s.Name).IsUnique();
+            entity.HasData(
+                new ClinicService { Id = 1, Name = "General Consultation", DurationMinutes = 30, IsActive = true },
+                new ClinicService { Id = 2, Name = "Follow-up Visit", DurationMinutes = 15, IsActive = true },
+                new ClinicService { Id = 3, Name = "Physical Examination", DurationMinutes = 45, IsActive = true },
+                new ClinicService { Id = 4, Name = "Specialist Consultation", DurationMinutes = 60, IsActive = true }
+            );
         });
 
         modelBuilder.Entity<DoctorSchedule>(entity =>

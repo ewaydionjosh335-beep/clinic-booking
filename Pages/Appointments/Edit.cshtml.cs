@@ -12,7 +12,8 @@ public class EditModel(
     AppointmentService appointmentService,
     AvailabilityService availabilityService,
     PatientService patientService,
-    DoctorService doctorService) : PageModel
+    DoctorService doctorService,
+    ClinicServiceCatalog serviceCatalog) : PageModel
 {
     [BindProperty]
     public Appointment Appointment { get; set; } = new();
@@ -21,6 +22,7 @@ public class EditModel(
     public DateTime OriginalEndTime { get; private set; }
     public SelectList PatientOptions { get; private set; } = null!;
     public SelectList DoctorOptions { get; private set; } = null!;
+    public SelectList ServiceOptions { get; private set; } = null!;
     public bool ShowAvailability { get; private set; }
     public string? SelectedDoctorName { get; private set; }
     public DateOnly SelectedDate { get; private set; }
@@ -43,7 +45,7 @@ public class EditModel(
         Appointment = appointment;
         OriginalStartTime = appointment.StartTime;
         OriginalEndTime = appointment.EndTime;
-        await LoadDropdownsAsync(appointment.DoctorId);
+        await LoadDropdownsAsync(appointment.DoctorId, appointment.ClinicServiceId);
         return Page();
     }
 
@@ -60,7 +62,7 @@ public class EditModel(
 
         if (!ModelState.IsValid)
         {
-            await LoadDropdownsAsync(existing.DoctorId);
+            await LoadDropdownsAsync(existing.DoctorId, existing.ClinicServiceId);
             return Page();
         }
 
@@ -77,7 +79,7 @@ public class EditModel(
                     Appointment.DoctorId, SelectedDate, excludeAppointmentId: Appointment.Id);
                 ShowAvailability = true;
             }
-            await LoadDropdownsAsync(existing.DoctorId);
+            await LoadDropdownsAsync(existing.DoctorId, existing.ClinicServiceId);
             return Page();
         }
 
@@ -89,7 +91,7 @@ public class EditModel(
         return RedirectToPage("./Details", new { id = Appointment.Id });
     }
 
-    private async Task LoadDropdownsAsync(int currentDoctorId)
+    private async Task LoadDropdownsAsync(int currentDoctorId, int? currentServiceId)
     {
         var patients = await patientService.GetAllAsync();
         PatientOptions = new SelectList(
@@ -115,5 +117,25 @@ public class EditModel(
                     : $"{d.FullName} — {d.Specialization} (Inactive)"
             }),
             "Id", "Label", Appointment.DoctorId);
+
+        var services = await serviceCatalog.GetActiveAsync();
+        if (currentServiceId.HasValue && services.All(s => s.Id != currentServiceId.Value))
+        {
+            var currentService = await serviceCatalog.GetByIdAsync(currentServiceId.Value);
+            if (currentService is not null)
+            {
+                services.Add(currentService);
+            }
+        }
+
+        ServiceOptions = new SelectList(
+            services.OrderBy(s => s.Name).Select(s => new
+            {
+                s.Id,
+                Label = s.IsActive
+                    ? $"{s.Name} ({s.DurationMinutes} min)"
+                    : $"{s.Name} ({s.DurationMinutes} min, Inactive)"
+            }),
+            "Id", "Label", Appointment.ClinicServiceId);
     }
 }

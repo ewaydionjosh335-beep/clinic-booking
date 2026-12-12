@@ -46,6 +46,14 @@
             </div>
 
             <div class="mb-3">
+                <label asp-for="Appointment.ClinicServiceId" class="form-label">Service (optional)</label>
+                <select asp-for="Appointment.ClinicServiceId" asp-items="Model.ServiceOptions" class="form-select">
+                    <option value="">-- None (custom duration) --</option>
+                </select>
+                <span asp-validation-for="Appointment.ClinicServiceId" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
                 <label asp-for="Appointment.StartTime" class="form-label">Start Time</label>
                 <input asp-for="Appointment.StartTime" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control"
                        data-val-futuretime="Appointment start time must be in the future."

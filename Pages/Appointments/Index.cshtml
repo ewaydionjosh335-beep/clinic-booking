@@ -57,6 +57,7 @@ else
                     <th>Date &amp; Time</th>
                     <th>Patient</th>
                     <th>Doctor</th>
+                    <th>Service</th>
                     <th>Reason</th>
                     <th>Status</th>
                     <th class="text-end">Actions</th>
@@ -79,6 +80,16 @@ else
                         </td>
                         <td data-label="Patient">@appt.Patient?.FirstName @appt.Patient?.LastName</td>
                         <td data-label="Doctor">@appt.Doctor?.FullName</td>
+                        <td data-label="Service">
+                            @if (appt.ClinicService is not null)
+                            {
+                                @appt.ClinicService.Name
+                            }
+                            else
+                            {
+                                <span class="text-muted">&mdash;</span>
+                            }
+                        </td>
                         <td data-label="Reason">@appt.Reason</td>
                         <td data-label="Status"><span class="badge @badgeClass">@appt.Status</span></td>
                         <td class="text-end text-lg-nowrap actions-cell">

@@ -56,11 +56,20 @@
                             </li>
                             @if (isAdmin)
                             {
-                                <li class="nav-item">
-                                    <a class="@NavClass("/Holidays")" asp-area="" asp-page="/Holidays/Index">Holidays</a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="@NavClass("/Staff")" asp-area="" asp-page="/Staff/Index">Staff</a>
+                                var manageActive =
+                                    currentPage.StartsWith("/ClinicServices", StringComparison.OrdinalIgnoreCase) ||
+                                    currentPage.StartsWith("/Holidays", StringComparison.OrdinalIgnoreCase) ||
+                                    currentPage.StartsWith("/Staff", StringComparison.OrdinalIgnoreCase);
+                                <li class="nav-item dropdown">
+                                    <a class="nav-link dropdown-toggle @(manageActive ? "active fw-semibold" : "")"
+                                       href="#" id="adminManageDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                        Manage
+                                    </a>
+                                    <ul class="dropdown-menu" aria-labelledby="adminManageDropdown">
+                                        <li><a class="dropdown-item @(currentPage.StartsWith("/ClinicServices", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-area="" asp-page="/ClinicServices/Index">Services</a></li>
+                                        <li><a class="dropdown-item @(currentPage.StartsWith("/Holidays", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-area="" asp-page="/Holidays/Index">Holidays</a></li>
+                                        <li><a class="dropdown-item @(currentPage.StartsWith("/Staff", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-area="" asp-page="/Staff/Index">Staff Accounts</a></li>
+                                    </ul>
                                 </li>
                             }
                         }

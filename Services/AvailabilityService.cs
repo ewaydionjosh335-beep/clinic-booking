@@ -1,14 +1,29 @@
 using ClinicBooking.Data;
 using ClinicBooking.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace ClinicBooking.Services;
 
 public record TimeSlot(DateTime Start, DateTime End);
 
-public class AvailabilityService(AppDbContext db, ClinicClock clock, ScheduleService? scheduleService = null)
+public record BookableSlotsResult(
+    bool IsAvailable,
+    string? Message,
+    IReadOnlyList<TimeSlot> Slots);
+
+public class AvailabilityService(
+    AppDbContext db,
+    ClinicClock clock,
+    ScheduleService? scheduleService = null,
+    IOptions<ClinicOptions>? options = null)
 {
     private readonly ScheduleService _scheduleService = scheduleService ?? new ScheduleService(db, clock);
+    private readonly ClinicOptions _options = options?.Value ?? new ClinicOptions();
+
+    public int MinimumNoticeMinutes => Math.Max(0, _options.MinimumNoticeMinutes);
+    public int BookingWindowDays => Math.Max(1, _options.BookingWindowDays);
+    public int SlotIntervalMinutes => _options.SlotIntervalMinutes is >= 5 and <= 60 ? _options.SlotIntervalMinutes : 15;
 
     public static bool Overlaps(
         DateTime newStart,
@@ -16,6 +31,42 @@ public class AvailabilityService(AppDbContext db, ClinicClock clock, ScheduleSer
         DateTime existingStart,
         DateTime existingEnd) =>
         newStart < existingEnd && newEnd > existingStart;
+
+    public static string FormatNoticeDuration(int minutes)
+    {
+        if (minutes <= 0)
+        {
+            return "0 minutes";
+        }
+
+        if (minutes % 60 == 0)
+        {
+            var hours = minutes / 60;
+            return hours == 1 ? "1 hour" : $"{hours} hours";
+        }
+
+        return $"{minutes} minutes";
+    }
+
+    public string? ValidateBookingWindow(DateTime startTime, DateTime? now = null)
+    {
+        var referenceNow = now ?? clock.Now;
+        var minStart = referenceNow.AddMinutes(MinimumNoticeMinutes);
+        if (startTime < minStart)
+        {
+            return MinimumNoticeMinutes > 0
+                ? $"Appointments must be booked at least {FormatNoticeDuration(MinimumNoticeMinutes)} in advance."
+                : "Appointment start time must be in the future.";
+        }
+
+        var maxDate = DateOnly.FromDateTime(referenceNow).AddDays(BookingWindowDays);
+        if (DateOnly.FromDateTime(startTime) > maxDate)
+        {
+            return $"Appointments can only be booked up to {BookingWindowDays} days in advance (through {maxDate:yyyy-MM-dd}).";
+        }
+
+        return null;
+    }
 
     public Task<string?> ValidateDoctorScheduleAsync(int doctorId, DateTime startTime, DateTime endTime) =>
         _scheduleService.ValidateAppointmentAgainstScheduleAsync(doctorId, startTime, endTime);
@@ -74,6 +125,126 @@ public class AvailabilityService(AppDbContext db, ClinicClock clock, ScheduleSer
         }
 
         return $"Patient {patientName} already has an appointment from {timeRange}.";
+    }
+
+    public async Task<BookableSlotsResult> GetBookableSlotsAsync(
+        int doctorId,
+        DateOnly date,
+        int durationMinutes,
+        int? patientId = null,
+        int? excludeAppointmentId = null,
+        bool enforceBookingWindow = true,
+        DateTime? now = null)
+    {
+        if (durationMinutes < ClinicValidationService.MinDurationMinutes ||
+            durationMinutes > ClinicValidationService.MaxDurationMinutes)
+        {
+            return new BookableSlotsResult(
+                false,
+                $"Service duration must be between {ClinicValidationService.MinDurationMinutes} and {ClinicValidationService.MaxDurationMinutes} minutes.",
+                []);
+        }
+
+        var doctor = await db.Doctors
+            .AsNoTracking()
+            .FirstOrDefaultAsync(d => d.Id == doctorId);
+        if (doctor is null || !doctor.IsActive)
+        {
+            return new BookableSlotsResult(false, "Selected doctor is not available for new bookings.", []);
+        }
+
+        var referenceNow = now ?? clock.Now;
+        var today = DateOnly.FromDateTime(referenceNow);
+
+        if (enforceBookingWindow)
+        {
+            if (date < today)
+            {
+                return new BookableSlotsResult(false, "Please select today or a future date.", []);
+            }
+
+            var maxDate = today.AddDays(BookingWindowDays);
+            if (date > maxDate)
+            {
+                return new BookableSlotsResult(
+                    false,
+                    $"Appointments can only be booked up to {BookingWindowDays} days in advance (through {maxDate:yyyy-MM-dd}).",
+                    []);
+            }
+        }
+
+        var plan = await _scheduleService.GetDayAvailabilityPlanAsync(doctorId, date);
+        if (!plan.IsAvailable || plan.WorkingWindows.Count == 0)
+        {
+            return new BookableSlotsResult(false, plan.UnavailableReason ?? "Doctor is not available on this date.", []);
+        }
+
+        var dayStart = date.ToDateTime(TimeOnly.MinValue);
+        var dayEnd = dayStart.AddDays(1);
+
+        var booked = await db.Appointments
+            .AsNoTracking()
+            .Where(a =>
+                a.Status != AppointmentStatus.Cancelled &&
+                (!excludeAppointmentId.HasValue || a.Id != excludeAppointmentId.Value) &&
+                (a.DoctorId == doctorId || (patientId.HasValue && a.PatientId == patientId.Value)) &&
+                a.StartTime < dayEnd &&
+                a.EndTime > dayStart)
+            .Select(a => new { a.StartTime, a.EndTime })
+            .ToListAsync();
+
+        var earliestStart = enforceBookingWindow
+            ? referenceNow.AddMinutes(MinimumNoticeMinutes)
+            : referenceNow;
+
+        var step = TimeSpan.FromMinutes(SlotIntervalMinutes);
+        var duration = TimeSpan.FromMinutes(durationMinutes);
+        var slots = new List<TimeSlot>();
+        var skippedForNoticeOnly = false;
+
+        foreach (var (windowStartTime, windowEndTime) in plan.WorkingWindows)
+        {
+            var windowOpen = date.ToDateTime(windowStartTime);
+            var windowClose = date.ToDateTime(windowEndTime);
+
+            for (var cursor = windowOpen; cursor.Add(duration) <= windowClose; cursor = cursor.Add(step))
+            {
+                var slotEnd = cursor.Add(duration);
+
+                if (enforceBookingWindow)
+                {
+                    if (cursor < earliestStart)
+                    {
+                        if (!booked.Any(b => Overlaps(cursor, slotEnd, b.StartTime, b.EndTime)))
+                        {
+                            skippedForNoticeOnly = true;
+                        }
+                        continue;
+                    }
+                }
+                else if (cursor <= referenceNow)
+                {
+                    continue;
+                }
+
+                if (booked.Any(b => Overlaps(cursor, slotEnd, b.StartTime, b.EndTime)))
+                {
+                    continue;
+                }
+
+                slots.Add(new TimeSlot(cursor, slotEnd));
+            }
+        }
+
+        if (slots.Count == 0)
+        {
+            var emptyMessage = enforceBookingWindow && skippedForNoticeOnly && MinimumNoticeMinutes > 0
+                ? $"No available slots remaining on {date:yyyy-MM-dd} (bookings require at least {FormatNoticeDuration(MinimumNoticeMinutes)}' notice)."
+                : $"No available slots for this doctor and service on {date:yyyy-MM-dd}.";
+            return new BookableSlotsResult(false, emptyMessage, []);
+        }
+
+        return new BookableSlotsResult(true, null, slots);
     }
 
     public async Task<List<TimeSlot>> GetAvailableSlotsAsync(

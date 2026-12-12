@@ -27,6 +27,11 @@ public class Appointment
 
     public Doctor? Doctor { get; set; }
 
+    [Display(Name = "Service")]
+    public int? ClinicServiceId { get; set; }
+
+    public ClinicService? ClinicService { get; set; }
+
     [Required]
     [Display(Name = "Start Time")]
     public DateTime StartTime { get; set; }
