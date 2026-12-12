@@ -130,16 +130,18 @@ public class RoleExperienceTests : IDisposable
         _db.Appointments.AddRange(
             new Appointment
             {
+                BookingReference = AppointmentService.GenerateBookingReference(),
                 PatientId = 1,
                 DoctorId = 1,
                 StartTime = futureMonday.ToDateTime(new TimeOnly(9, 0)),
                 EndTime = futureMonday.ToDateTime(new TimeOnly(9, 30)),
                 Reason = "Future scheduled",
-                Status = AppointmentStatus.Scheduled,
+                Status = AppointmentStatus.Confirmed,
                 CreatedAt = _clock.UtcNow
             },
             new Appointment
             {
+                BookingReference = AppointmentService.GenerateBookingReference(),
                 PatientId = 1,
                 DoctorId = 1,
                 StartTime = futureMonday.ToDateTime(new TimeOnly(11, 0)),
@@ -150,6 +152,7 @@ public class RoleExperienceTests : IDisposable
             },
             new Appointment
             {
+                BookingReference = AppointmentService.GenerateBookingReference(),
                 PatientId = 1,
                 DoctorId = 2,
                 StartTime = pastDay.ToDateTime(new TimeOnly(10, 0)),

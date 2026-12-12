@@ -23,6 +23,11 @@ namespace ClinicBooking.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("BookingReference")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("ClinicServiceId")
                         .HasColumnType("INTEGER");
 
@@ -51,6 +56,9 @@ namespace ClinicBooking.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("BookingReference")
+                        .IsUnique();
+
                     b.HasIndex("ClinicServiceId");
 
                     b.HasIndex("DoctorId", "StartTime");
@@ -58,6 +66,45 @@ namespace ClinicBooking.Migrations
                     b.HasIndex("PatientId", "StartTime");
 
                     b.ToTable("Appointments");
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.AppointmentStatusHistory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("AppointmentId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("ChangedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ChangedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("FromStatus")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ToStatus")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AppointmentId", "ChangedAtUtc");
+
+                    b.ToTable("AppointmentStatusHistories");
                 });
 
             modelBuilder.Entity("ClinicBooking.Models.ClinicHoliday", b =>
@@ -573,6 +620,17 @@ namespace ClinicBooking.Migrations
                     b.Navigation("Patient");
                 });
 
+            modelBuilder.Entity("ClinicBooking.Models.AppointmentStatusHistory", b =>
+                {
+                    b.HasOne("ClinicBooking.Models.Appointment", "Appointment")
+                        .WithMany("StatusHistory")
+                        .HasForeignKey("AppointmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Appointment");
+                });
+
             modelBuilder.Entity("ClinicBooking.Models.DoctorLeave", b =>
                 {
                     b.HasOne("ClinicBooking.Models.Doctor", "Doctor")
@@ -654,6 +712,11 @@ namespace ClinicBooking.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.Appointment", b =>
+                {
+                    b.Navigation("StatusHistory");
                 });
 
             modelBuilder.Entity("ClinicBooking.Models.ClinicService", b =>

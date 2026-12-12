@@ -3,17 +3,18 @@
 @model ClinicBooking.Pages.Appointments.IndexModel
 @{
     ViewData["Title"] = "Appointments";
+    var isStaffOrAdmin = User.IsStaffOrAdmin();
 }
 
 <div class="page-header mb-3">
-    <h1 class="mb-0">@(User.IsStaffOrAdmin() ? "Appointments" : "My Appointments")</h1>
+    <h1 class="mb-0">@(isStaffOrAdmin ? "Appointments" : "My Appointments")</h1>
     <div class="page-actions">
         <a asp-page="./Create" class="btn btn-primary">Book Appointment</a>
     </div>
 </div>
 
 <form method="get" class="row g-2 align-items-end mb-3">
-    <div class="col-12 col-md-3">
+    <div class="col-12 col-md-2">
         <label asp-for="Date" class="form-label">Date</label>
         <input asp-for="Date" asp-format="{0:yyyy-MM-dd}" type="date" class="form-control" />
     </div>
@@ -23,11 +24,15 @@
             <option value="">All Doctors</option>
         </select>
     </div>
-    <div class="col-12 col-md-3">
+    <div class="col-12 col-md-2">
         <label asp-for="Status" class="form-label">Status</label>
         <select asp-for="Status" asp-items="Html.GetEnumSelectList<AppointmentStatus>()" class="form-select">
             <option value="">All Statuses</option>
         </select>
+    </div>
+    <div class="col-12 col-md-2">
+        <label asp-for="Reference" class="form-label">Reference</label>
+        <input asp-for="Reference" class="form-control" placeholder="CB-..." />
     </div>
     <div class="col-12 col-md-3">
         <div class="form-actions">
@@ -54,11 +59,11 @@ else
         <table class="table table-striped align-middle responsive-cards">
             <thead>
                 <tr>
+                    <th>Reference</th>
                     <th>Date &amp; Time</th>
                     <th>Patient</th>
                     <th>Doctor</th>
                     <th>Service</th>
-                    <th>Reason</th>
                     <th>Status</th>
                     <th class="text-end">Actions</th>
                 </tr>
@@ -66,15 +71,12 @@ else
             <tbody>
                 @foreach (var appt in Model.Appointments)
                 {
-                    var badgeClass = appt.Status switch
-                    {
-                        AppointmentStatus.Scheduled => "bg-primary",
-                        AppointmentStatus.Completed => "bg-success",
-                        AppointmentStatus.Cancelled => "bg-secondary",
-                        _ => "bg-secondary"
-                    };
+                    var canModify = Model.CanModify(appt);
 
                     <tr>
+                        <td data-label="Reference" class="text-nowrap">
+                            <code>@appt.BookingReference</code>
+                        </td>
                         <td data-label="Date &amp; Time" class="text-nowrap">
                             @appt.StartTime.ToString("yyyy-MM-dd HH:mm") – @appt.EndTime.ToString("HH:mm")
                         </td>
@@ -90,15 +92,24 @@ else
                                 <span class="text-muted">&mdash;</span>
                             }
                         </td>
-                        <td data-label="Reason">@appt.Reason</td>
-                        <td data-label="Status"><span class="badge @badgeClass">@appt.Status</span></td>
+                        <td data-label="Status">
+                            <span class="badge @appt.Status.ToBadgeClass()">@appt.Status.ToDisplayName()</span>
+                        </td>
                         <td class="text-end text-lg-nowrap actions-cell">
                             <a asp-page="./Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-secondary">View</a>
-                            @if (appt.Status == AppointmentStatus.Scheduled)
+                            @if (appt.Status == AppointmentStatus.Pending && isStaffOrAdmin)
                             {
-                                var isStaffOrAdmin = User.IsStaffOrAdmin();
-                                var canModify = Model.CanModify(appt);
-
+                                <form method="post" asp-page-handler="Confirm" asp-route-id="@appt.Id"
+                                      asp-route-Date="@Model.Date?.ToString("yyyy-MM-dd")"
+                                      asp-route-DoctorId="@Model.DoctorId"
+                                      asp-route-Status="@Model.Status"
+                                      asp-route-Reference="@Model.Reference"
+                                      class="d-md-inline">
+                                    <button type="submit" class="btn btn-sm btn-outline-success">Confirm</button>
+                                </form>
+                            }
+                            @if (appt.Status.IsActive())
+                            {
                                 if (isStaffOrAdmin)
                                 {
                                     <a asp-page="./Edit" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-primary">Edit</a>
@@ -107,14 +118,24 @@ else
                                 {
                                     <a asp-page="./Reschedule" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-info">Reschedule</a>
                                 }
-                                if (isStaffOrAdmin)
+                                if (isStaffOrAdmin && appt.Status == AppointmentStatus.Confirmed)
                                 {
                                     <form method="post" asp-page-handler="Complete" asp-route-id="@appt.Id"
                                           asp-route-Date="@Model.Date?.ToString("yyyy-MM-dd")"
                                           asp-route-DoctorId="@Model.DoctorId"
                                           asp-route-Status="@Model.Status"
+                                          asp-route-Reference="@Model.Reference"
                                           class="d-md-inline">
                                         <button type="submit" class="btn btn-sm btn-outline-success">Complete</button>
+                                    </form>
+                                    <form method="post" asp-page-handler="MarkNoShow" asp-route-id="@appt.Id"
+                                          asp-route-Date="@Model.Date?.ToString("yyyy-MM-dd")"
+                                          asp-route-DoctorId="@Model.DoctorId"
+                                          asp-route-Status="@Model.Status"
+                                          asp-route-Reference="@Model.Reference"
+                                          class="d-md-inline"
+                                          onsubmit="return confirm('Mark this appointment as No-Show?');">
+                                        <button type="submit" class="btn btn-sm btn-outline-warning text-dark">No-Show</button>
                                     </form>
                                 }
                                 if (canModify)
@@ -123,6 +144,7 @@ else
                                           asp-route-Date="@Model.Date?.ToString("yyyy-MM-dd")"
                                           asp-route-DoctorId="@Model.DoctorId"
                                           asp-route-Status="@Model.Status"
+                                          asp-route-Reference="@Model.Reference"
                                           class="d-md-inline"
                                           onsubmit="return confirm('Cancel this appointment?');">
                                         <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>

@@ -109,13 +109,14 @@ public class SlotBookingTests : IDisposable
     {
         var legacy = new Appointment
         {
+            BookingReference = AppointmentService.GenerateBookingReference(),
             PatientId = 1,
             DoctorId = 1,
             ClinicServiceId = null,
             StartTime = NextMonday.ToDateTime(new TimeOnly(10, 0)),
             EndTime = NextMonday.ToDateTime(new TimeOnly(10, 45)),
             Reason = "Legacy appointment without service",
-            Status = AppointmentStatus.Scheduled,
+            Status = AppointmentStatus.Confirmed,
             CreatedAt = _clock.UtcNow
         };
         _db.Appointments.Add(legacy);

@@ -36,9 +36,9 @@ public class EditModel(
             return NotFound();
         }
 
-        if (appointment.Status != AppointmentStatus.Scheduled)
+        if (!appointment.Status.IsActive())
         {
-            TempData["ErrorMessage"] = "Only scheduled appointments can be edited.";
+            TempData["ErrorMessage"] = "Only pending or confirmed appointments can be edited.";
             return RedirectToPage("./Details", new { id });
         }
 
@@ -66,7 +66,7 @@ public class EditModel(
             return Page();
         }
 
-        var result = await appointmentService.UpdateAsync(Appointment);
+        var result = await appointmentService.UpdateAsync(Appointment, actor: User.GetActorLabel());
         if (!result.Success)
         {
             ModelState.AddModelError(string.Empty, result.Error ?? "Could not update appointment.");

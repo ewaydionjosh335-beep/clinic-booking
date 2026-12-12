@@ -18,6 +18,7 @@ public class IndexModel(
 
     // Admin / Staff dashboard data
     public List<Appointment> TodaysAppointments { get; private set; } = [];
+    public List<Appointment> PendingAppointments { get; private set; } = [];
     public int PatientCount { get; private set; }
     public int ActiveDoctorCount { get; private set; }
     public int ActiveStaffCount { get; private set; }
@@ -26,6 +27,9 @@ public class IndexModel(
     public Patient? OwnPatient { get; private set; }
     public List<Appointment> UpcomingAppointments { get; private set; } = [];
     public List<Appointment> HistoryAppointments { get; private set; } = [];
+
+    public bool CanModify(Appointment appointment) =>
+        appointmentService.CanModify(appointment, User.IsStaffOrAdmin());
 
     public async Task OnGetAsync()
     {
@@ -36,6 +40,7 @@ public class IndexModel(
         if (IsStaffOrAdmin)
         {
             TodaysAppointments = await appointmentService.GetAllAsync(date: Today);
+            PendingAppointments = await appointmentService.GetPendingAsync();
             PatientCount = (await patientService.GetAllAsync()).Count;
             ActiveDoctorCount = (await doctorService.GetActiveAsync()).Count;
             if (IsAdmin)
@@ -55,13 +60,37 @@ public class IndexModel(
         var allOwn = await appointmentService.GetAllAsync(patientId: OwnPatient.Id);
         var now = clock.Now;
         UpcomingAppointments = allOwn
-            .Where(a => a.Status == AppointmentStatus.Scheduled && a.StartTime > now)
+            .Where(a => a.Status.IsActive() && a.StartTime > now)
             .OrderBy(a => a.StartTime)
             .ToList();
         HistoryAppointments = allOwn
-            .Where(a => a.Status != AppointmentStatus.Scheduled || a.StartTime <= now)
+            .Where(a => !a.Status.IsActive() || a.StartTime <= now)
             .OrderByDescending(a => a.StartTime)
             .ToList();
+    }
+
+    public async Task<IActionResult> OnPostConfirmAsync(int id)
+    {
+        if (!User.IsStaffOrAdmin())
+        {
+            return Forbid();
+        }
+
+        var result = await appointmentService.ConfirmAsync(id, actor: User.GetActorLabel());
+        if (result.Success)
+        {
+            TempData["StatusMessage"] = "Appointment confirmed.";
+            if (!string.IsNullOrEmpty(result.Warning))
+            {
+                TempData["WarningMessage"] = result.Warning;
+            }
+        }
+        else
+        {
+            TempData["ErrorMessage"] = result.Error;
+        }
+
+        return RedirectToPage("./Index");
     }
 
     public async Task<IActionResult> OnPostCompleteAsync(int id)
@@ -71,9 +100,24 @@ public class IndexModel(
             return Forbid();
         }
 
-        var (success, error) = await appointmentService.CompleteAsync(id);
+        var (success, error) = await appointmentService.CompleteAsync(id, actor: User.GetActorLabel());
         TempData[success ? "StatusMessage" : "ErrorMessage"] = success
             ? "Appointment marked as completed."
+            : error;
+
+        return RedirectToPage("./Index");
+    }
+
+    public async Task<IActionResult> OnPostMarkNoShowAsync(int id)
+    {
+        if (!User.IsStaffOrAdmin())
+        {
+            return Forbid();
+        }
+
+        var (success, error) = await appointmentService.MarkNoShowAsync(id, actor: User.GetActorLabel());
+        TempData[success ? "StatusMessage" : "ErrorMessage"] = success
+            ? "Appointment marked as No-Show."
             : error;
 
         return RedirectToPage("./Index");
@@ -98,7 +142,10 @@ public class IndexModel(
             }
         }
 
-        var result = await appointmentService.CancelAsync(id, isPatientActor: !isStaffOrAdmin);
+        var result = await appointmentService.CancelAsync(
+            id,
+            isPatientActor: !isStaffOrAdmin,
+            actor: User.GetActorLabel());
         if (result.Success)
         {
             TempData["StatusMessage"] = "Appointment cancelled.";

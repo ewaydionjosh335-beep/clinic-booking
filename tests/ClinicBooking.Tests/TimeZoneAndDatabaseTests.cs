@@ -327,6 +327,8 @@ public class TimeZoneAndDatabaseTests
                 Assert.Equal(new DateTime(2026, 12, 12, 9, 30, 0), appt.EndTime);
                 Assert.Equal(new DateTime(2026, 12, 11, 10, 55, 19), appt.CreatedAt);
                 Assert.Null(appt.ClinicServiceId);
+                Assert.Equal(AppointmentStatus.Confirmed, appt.Status);
+                Assert.StartsWith("CB-", appt.BookingReference);
             }
 
             var indexColumns = await GetTableIndexColumnsAsync(dbFilePath, "Appointments");

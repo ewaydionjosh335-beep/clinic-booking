@@ -14,6 +14,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<DoctorLeave> DoctorLeaves => Set<DoctorLeave>();
     public DbSet<ClinicHoliday> ClinicHolidays => Set<ClinicHoliday>();
     public DbSet<ClinicService> ClinicServices => Set<ClinicService>();
+    public DbSet<AppointmentStatusHistory> AppointmentStatusHistories => Set<AppointmentStatusHistory>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -30,6 +31,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
         modelBuilder.Entity<Appointment>(entity =>
         {
+            entity.HasIndex(a => a.BookingReference).IsUnique();
             entity.HasIndex(a => new { a.DoctorId, a.StartTime });
             entity.HasIndex(a => new { a.PatientId, a.StartTime });
 
@@ -83,6 +85,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         modelBuilder.Entity<ClinicHoliday>(entity =>
         {
             entity.HasIndex(h => h.Date).IsUnique();
+        });
+
+        modelBuilder.Entity<AppointmentStatusHistory>(entity =>
+        {
+            entity.HasIndex(h => new { h.AppointmentId, h.ChangedAtUtc });
+
+            entity.HasOne(h => h.Appointment)
+                .WithMany(a => a.StatusHistory)
+                .HasForeignKey(h => h.AppointmentId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Doctor>().HasData(

@@ -10,6 +10,7 @@ public sealed class ClinicOptions
     public int MinimumNoticeMinutes { get; set; } = 120;
     public int BookingWindowDays { get; set; } = 60;
     public int SlotIntervalMinutes { get; set; } = 15;
+    public int PatientModifyCutoffHours { get; set; } = 24;
 }
 
 public class ClinicClock

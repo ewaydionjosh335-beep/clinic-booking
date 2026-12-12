@@ -117,7 +117,7 @@ public class ScheduleTests : IDisposable
         foreach (var id in new[] { earlyAppt.Id, breakAppt.Id, satAppt.Id, okAppt.Id })
         {
             var reloaded = await _db.Appointments.AsNoTracking().SingleAsync(a => a.Id == id);
-            Assert.Equal(AppointmentStatus.Scheduled, reloaded.Status);
+            Assert.Equal(AppointmentStatus.Confirmed, reloaded.Status);
         }
 
         // Availability on Monday splits cleanly around working hours, 10:00-10:30 booking, and 12:00-13:00 break.
@@ -173,7 +173,7 @@ public class ScheduleTests : IDisposable
 
         // Existing appointment is NOT cancelled silently.
         var reloaded = await _db.Appointments.AsNoTracking().SingleAsync(a => a.Id == doc1Appt.Id);
-        Assert.Equal(AppointmentStatus.Scheduled, reloaded.Status);
+        Assert.Equal(AppointmentStatus.Confirmed, reloaded.Status);
 
         // Overlapping leave for same doctor is rejected.
         var overlapLeave = await _scheduleService.AddDoctorLeaveAsync(1, leaveEnd, leaveEnd.AddDays(1), "Extra day");
@@ -211,8 +211,8 @@ public class ScheduleTests : IDisposable
         Assert.Equal(2, addResult.Affected.Count);
 
         // Neither appointment was cancelled silently.
-        Assert.Equal(AppointmentStatus.Scheduled, (await _db.Appointments.AsNoTracking().SingleAsync(a => a.Id == doc1Appt.Id)).Status);
-        Assert.Equal(AppointmentStatus.Scheduled, (await _db.Appointments.AsNoTracking().SingleAsync(a => a.Id == doc2Appt.Id)).Status);
+        Assert.Equal(AppointmentStatus.Confirmed, (await _db.Appointments.AsNoTracking().SingleAsync(a => a.Id == doc1Appt.Id)).Status);
+        Assert.Equal(AppointmentStatus.Confirmed, (await _db.Appointments.AsNoTracking().SingleAsync(a => a.Id == doc2Appt.Id)).Status);
 
         // Duplicate holiday date is rejected.
         var duplicate = await _scheduleService.AddClinicHolidayAsync(holidayDate, "Duplicate Holiday");
@@ -269,7 +269,7 @@ public class ScheduleTests : IDisposable
 
         // Appointment remains Scheduled.
         var saved = await _db.Appointments.AsNoTracking().SingleAsync(a => a.Id == appt.Id);
-        Assert.Equal(AppointmentStatus.Scheduled, saved.Status);
+        Assert.Equal(AppointmentStatus.Confirmed, saved.Status);
     }
 
     private static List<DoctorDayScheduleInput> MakeStandardWeek() =>

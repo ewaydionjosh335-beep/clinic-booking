@@ -60,15 +60,17 @@ public class RescheduleModel(
             return Forbid();
         }
 
-        if (appointment.Status != AppointmentStatus.Scheduled)
+        if (!appointment.Status.IsActive())
         {
-            TempData["ErrorMessage"] = "Only scheduled appointments can be rescheduled.";
+            TempData["ErrorMessage"] = "Only pending or confirmed appointments can be rescheduled.";
             return RedirectToPage("./Details", new { id });
         }
 
         if (!IsStaffOrAdmin && !appointmentService.CanModify(appointment, isStaffOrAdmin: false))
         {
-            TempData["ErrorMessage"] = "You can only reschedule future appointments.";
+            TempData["ErrorMessage"] = appointment.StartTime <= clock.Now
+                ? "You can only reschedule future appointments."
+                : $"You can only reschedule appointments at least {appointmentService.PatientModifyCutoffHours} hours before the scheduled time. Please contact the clinic.";
             return RedirectToPage("./Details", new { id });
         }
 
@@ -158,7 +160,7 @@ public class RescheduleModel(
         }
 
         var result = await appointmentService.RescheduleAsync(
-            id, StartTime, EndTime, isPatientActor: false);
+            id, StartTime, EndTime, isPatientActor: false, actor: User.GetActorLabel());
         if (!result.Success)
         {
             ModelState.AddModelError(string.Empty, result.Error ?? "Could not reschedule appointment.");
@@ -208,7 +210,8 @@ public class RescheduleModel(
         var result = await appointmentService.RescheduleSlotAsync(
             appointment.Id,
             slotStart,
-            isPatientActor: true);
+            isPatientActor: true,
+            actor: User.GetActorLabel());
 
         if (!result.Success)
         {
@@ -218,7 +221,7 @@ public class RescheduleModel(
             return Page();
         }
 
-        TempData["StatusMessage"] = "Appointment rescheduled.";
+        TempData["StatusMessage"] = "Appointment rescheduled and returned to Pending confirmation.";
         if (!string.IsNullOrEmpty(result.Warning))
         {
             TempData["WarningMessage"] = result.Warning;

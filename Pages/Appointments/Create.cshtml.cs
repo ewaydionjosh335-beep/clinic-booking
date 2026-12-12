@@ -181,7 +181,7 @@ public class CreateModel(
             return Page();
         }
 
-        var result = await appointmentService.CreateAsync(Appointment, isPatientActor: false);
+        var result = await appointmentService.CreateAsync(Appointment, isPatientActor: false, actor: User.GetActorLabel());
         if (!result.Success)
         {
             ModelState.AddModelError(string.Empty, result.Error ?? "Could not book appointment.");
@@ -193,7 +193,7 @@ public class CreateModel(
             return Page();
         }
 
-        TempData["StatusMessage"] = "Appointment booked.";
+        TempData["StatusMessage"] = $"Appointment confirmed (Reference: {result.BookingReference}).";
         if (!string.IsNullOrEmpty(result.Warning))
         {
             TempData["WarningMessage"] = result.Warning;
@@ -252,7 +252,8 @@ public class CreateModel(
                 PatientBooking.ServiceId,
                 slotStart,
                 PatientBooking.Reason),
-            isPatientActor: true);
+            isPatientActor: true,
+            actor: User.GetActorLabel());
 
         if (!result.Success)
         {
@@ -263,7 +264,8 @@ public class CreateModel(
             return Page();
         }
 
-        TempData["StatusMessage"] = "Appointment booked.";
+        TempData["StatusMessage"] =
+            $"Appointment request submitted (Reference: {result.BookingReference}). Awaiting clinic confirmation.";
         if (!string.IsNullOrEmpty(result.Warning))
         {
             TempData["WarningMessage"] = result.Warning;

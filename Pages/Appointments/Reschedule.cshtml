@@ -83,6 +83,9 @@ else
 {
     <div class="row">
         <div class="col-lg-8">
+            <div class="alert alert-info mb-3">
+                Rescheduling returns your appointment to <strong>Pending</strong> until clinic staff confirm the new time.
+            </div>
             <form method="post" id="patientRescheduleForm"
                   data-slots-url="@Url.Page("./Reschedule", "Slots", new { id = Model.Id })">
                 <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>

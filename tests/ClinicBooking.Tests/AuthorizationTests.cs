@@ -192,12 +192,17 @@ public class AuthorizationTests : IDisposable
         Assert.Single(index.Appointments);
         Assert.Equal(liamAppt.Id, index.Appointments[0].Id);
 
-        // Cannot complete any appointment (even own)
+        // Cannot complete, confirm, decline, or mark no-show on any appointment (even own)
         Assert.IsType<ForbidResult>(await index.OnPostCompleteAsync(liamAppt.Id));
+        Assert.IsType<ForbidResult>(await index.OnPostConfirmAsync(liamAppt.Id));
+        Assert.IsType<ForbidResult>(await index.OnPostMarkNoShowAsync(liamAppt.Id));
         var details = AttachContext(
-            new Pages.Appointments.DetailsModel(_appointmentService, _patientService),
+            new Pages.Appointments.DetailsModel(_appointmentService, _patientService, _clock),
             patient1User);
         Assert.IsType<ForbidResult>(await details.OnPostCompleteAsync(liamAppt.Id));
+        Assert.IsType<ForbidResult>(await details.OnPostConfirmAsync(liamAppt.Id));
+        Assert.IsType<ForbidResult>(await details.OnPostDeclineAsync(liamAppt.Id));
+        Assert.IsType<ForbidResult>(await details.OnPostMarkNoShowAsync(liamAppt.Id));
 
         // Cannot view, cancel, or reschedule Patient 2's appointment
         Assert.IsType<ForbidResult>(await details.OnGetAsync(mayaAppt.Id));
@@ -219,12 +224,13 @@ public class AuthorizationTests : IDisposable
     {
         var pastAppt = new Appointment
         {
+            BookingReference = AppointmentService.GenerateBookingReference(),
             PatientId = 1,
             DoctorId = 1,
             StartTime = new DateTime(2026, 12, 10, 9, 0, 0),
             EndTime = new DateTime(2026, 12, 10, 9, 30, 0),
             Reason = "Past visit",
-            Status = AppointmentStatus.Scheduled,
+            Status = AppointmentStatus.Confirmed,
             CreatedAt = _clock.UtcNow
         };
         _db.Appointments.Add(pastAppt);

@@ -476,7 +476,7 @@ public class ScheduleService(AppDbContext db, ClinicClock clock)
             .Include(a => a.Doctor)
             .Include(a => a.Patient)
             .Where(a => a.DoctorId == doctorId &&
-                        a.Status == AppointmentStatus.Scheduled &&
+                        (a.Status == AppointmentStatus.Pending || a.Status == AppointmentStatus.Confirmed) &&
                         a.EndTime > now)
             .OrderBy(a => a.StartTime)
             .ToListAsync();
@@ -544,7 +544,7 @@ public class ScheduleService(AppDbContext db, ClinicClock clock)
         var upcoming = await db.Appointments
             .AsNoTracking()
             .Where(a => a.DoctorId == doctorId &&
-                        a.Status == AppointmentStatus.Scheduled &&
+                        (a.Status == AppointmentStatus.Pending || a.Status == AppointmentStatus.Confirmed) &&
                         a.EndTime > now)
             .Select(a => new { a.StartTime, a.EndTime })
             .ToListAsync();
@@ -570,7 +570,7 @@ public class ScheduleService(AppDbContext db, ClinicClock clock)
         var now = clock.Now;
         var upcomingDates = await db.Appointments
             .AsNoTracking()
-            .Where(a => a.Status == AppointmentStatus.Scheduled && a.EndTime > now)
+            .Where(a => (a.Status == AppointmentStatus.Pending || a.Status == AppointmentStatus.Confirmed) && a.EndTime > now)
             .Select(a => a.StartTime)
             .ToListAsync();
 
@@ -600,7 +600,7 @@ public class ScheduleService(AppDbContext db, ClinicClock clock)
             .AsNoTracking()
             .Include(a => a.Doctor)
             .Include(a => a.Patient)
-            .Where(a => a.Status == AppointmentStatus.Scheduled && a.EndTime > now)
+            .Where(a => (a.Status == AppointmentStatus.Pending || a.Status == AppointmentStatus.Confirmed) && a.EndTime > now)
             .OrderBy(a => a.StartTime)
             .ToListAsync();
 
@@ -627,7 +627,7 @@ public class ScheduleService(AppDbContext db, ClinicClock clock)
             .Include(a => a.Doctor)
             .Include(a => a.Patient)
             .Where(a => a.DoctorId == doctorId &&
-                        a.Status == AppointmentStatus.Scheduled &&
+                        (a.Status == AppointmentStatus.Pending || a.Status == AppointmentStatus.Confirmed) &&
                         a.EndTime > now)
             .OrderBy(a => a.StartTime)
             .ToListAsync();
@@ -672,7 +672,7 @@ public class ScheduleService(AppDbContext db, ClinicClock clock)
             .Include(a => a.Doctor)
             .Include(a => a.Patient)
             .Where(a => a.DoctorId == doctorId &&
-                        a.Status == AppointmentStatus.Scheduled &&
+                        (a.Status == AppointmentStatus.Pending || a.Status == AppointmentStatus.Confirmed) &&
                         a.EndTime > now &&
                         a.StartTime < rangeEndExclusive &&
                         a.EndTime > rangeStart)
@@ -694,7 +694,7 @@ public class ScheduleService(AppDbContext db, ClinicClock clock)
             .AsNoTracking()
             .Include(a => a.Doctor)
             .Include(a => a.Patient)
-            .Where(a => a.Status == AppointmentStatus.Scheduled &&
+            .Where(a => (a.Status == AppointmentStatus.Pending || a.Status == AppointmentStatus.Confirmed) &&
                         a.EndTime > now &&
                         a.StartTime < dayEndExclusive &&
                         a.EndTime > dayStart)

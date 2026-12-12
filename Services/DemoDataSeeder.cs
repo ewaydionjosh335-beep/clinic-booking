@@ -112,14 +112,14 @@ public static class DemoDataSeeder
 
         var candidates = new List<Appointment>
         {
-            new() { PatientId = 1, DoctorId = 1, StartTime = today.AddHours(9), EndTime = today.AddHours(9).AddMinutes(30), Reason = SeedMarkerReason, Status = AppointmentStatus.Scheduled, CreatedAt = createdAt },
-            new() { PatientId = 2, DoctorId = 2, StartTime = today.AddHours(10), EndTime = today.AddHours(10).AddMinutes(30), Reason = "Pediatric wellness follow-up", Status = AppointmentStatus.Completed, CreatedAt = createdAt },
-            new() { PatientId = 3, DoctorId = 3, StartTime = today.AddHours(11), EndTime = today.AddHours(11).AddMinutes(45), Reason = "Dermatology rash consultation", Status = AppointmentStatus.Scheduled, CreatedAt = createdAt },
-            new() { PatientId = 1, DoctorId = 3, StartTime = nextDay1.AddHours(10), EndTime = nextDay1.AddHours(10).AddMinutes(30), Reason = "Skin screening follow-up", Status = AppointmentStatus.Scheduled, CreatedAt = createdAt },
-            new() { PatientId = 4, DoctorId = 1, StartTime = nextDay2.AddHours(14), EndTime = nextDay2.AddHours(14).AddMinutes(30), Reason = "Blood pressure review", Status = AppointmentStatus.Scheduled, CreatedAt = createdAt },
-            new() { PatientId = 1, DoctorId = 1, StartTime = prevDay2.AddHours(10).AddMinutes(30), EndTime = prevDay2.AddHours(11), Reason = "Routine lab results review", Status = AppointmentStatus.Completed, CreatedAt = createdAt },
-            new() { PatientId = 1, DoctorId = 2, StartTime = prevDay5.AddHours(15), EndTime = prevDay5.AddHours(15).AddMinutes(30), Reason = "Flu shot consultation", Status = AppointmentStatus.Cancelled, CreatedAt = createdAt },
-            new() { PatientId = 5, DoctorId = 1, StartTime = prevDay1.AddHours(13), EndTime = prevDay1.AddHours(13).AddMinutes(30), Reason = "Medication refill consult", Status = AppointmentStatus.Completed, CreatedAt = createdAt }
+            new() { BookingReference = AppointmentService.GenerateBookingReference(), PatientId = 1, DoctorId = 1, StartTime = today.AddHours(9), EndTime = today.AddHours(9).AddMinutes(30), Reason = SeedMarkerReason, Status = AppointmentStatus.Confirmed, CreatedAt = createdAt },
+            new() { BookingReference = AppointmentService.GenerateBookingReference(), PatientId = 2, DoctorId = 2, StartTime = today.AddHours(10), EndTime = today.AddHours(10).AddMinutes(30), Reason = "Pediatric wellness follow-up", Status = AppointmentStatus.Completed, CreatedAt = createdAt },
+            new() { BookingReference = AppointmentService.GenerateBookingReference(), PatientId = 3, DoctorId = 3, StartTime = today.AddHours(11), EndTime = today.AddHours(11).AddMinutes(45), Reason = "Dermatology rash consultation", Status = AppointmentStatus.Confirmed, CreatedAt = createdAt },
+            new() { BookingReference = AppointmentService.GenerateBookingReference(), PatientId = 1, DoctorId = 3, StartTime = nextDay1.AddHours(10), EndTime = nextDay1.AddHours(10).AddMinutes(30), Reason = "Skin screening follow-up", Status = AppointmentStatus.Confirmed, CreatedAt = createdAt },
+            new() { BookingReference = AppointmentService.GenerateBookingReference(), PatientId = 4, DoctorId = 1, StartTime = nextDay2.AddHours(14), EndTime = nextDay2.AddHours(14).AddMinutes(30), Reason = "Blood pressure review", Status = AppointmentStatus.Confirmed, CreatedAt = createdAt },
+            new() { BookingReference = AppointmentService.GenerateBookingReference(), PatientId = 1, DoctorId = 1, StartTime = prevDay2.AddHours(10).AddMinutes(30), EndTime = prevDay2.AddHours(11), Reason = "Routine lab results review", Status = AppointmentStatus.Completed, CreatedAt = createdAt },
+            new() { BookingReference = AppointmentService.GenerateBookingReference(), PatientId = 1, DoctorId = 2, StartTime = prevDay5.AddHours(15), EndTime = prevDay5.AddHours(15).AddMinutes(30), Reason = "Flu shot consultation", Status = AppointmentStatus.Cancelled, CreatedAt = createdAt },
+            new() { BookingReference = AppointmentService.GenerateBookingReference(), PatientId = 5, DoctorId = 1, StartTime = prevDay1.AddHours(13), EndTime = prevDay1.AddHours(13).AddMinutes(30), Reason = "Medication refill consult", Status = AppointmentStatus.Completed, CreatedAt = createdAt }
         };
 
         var existing = await db.Appointments
