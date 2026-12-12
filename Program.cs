@@ -51,6 +51,7 @@ builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<StaffService>();
 builder.Services.AddScoped<PatientService>();
 builder.Services.AddScoped<DoctorService>();
+builder.Services.AddScoped<ScheduleService>();
 builder.Services.AddScoped<AvailabilityService>();
 builder.Services.AddScoped<AppointmentService>();
 

@@ -6,14 +6,19 @@ namespace ClinicBooking.Services;
 
 public record TimeSlot(DateTime Start, DateTime End);
 
-public class AvailabilityService(AppDbContext db, ClinicClock clock)
+public class AvailabilityService(AppDbContext db, ClinicClock clock, ScheduleService? scheduleService = null)
 {
+    private readonly ScheduleService _scheduleService = scheduleService ?? new ScheduleService(db, clock);
+
     public static bool Overlaps(
         DateTime newStart,
         DateTime newEnd,
         DateTime existingStart,
         DateTime existingEnd) =>
         newStart < existingEnd && newEnd > existingStart;
+
+    public Task<string?> ValidateDoctorScheduleAsync(int doctorId, DateTime startTime, DateTime endTime) =>
+        _scheduleService.ValidateAppointmentAgainstScheduleAsync(doctorId, startTime, endTime);
 
     public async Task<string?> FindConflictAsync(
         int doctorId,
@@ -77,33 +82,13 @@ public class AvailabilityService(AppDbContext db, ClinicClock clock)
         int? excludeAppointmentId = null,
         DateTime? now = null)
     {
-        if (date.DayOfWeek == DayOfWeek.Sunday)
+        var plan = await _scheduleService.GetDayAvailabilityPlanAsync(doctorId, date);
+        if (!plan.IsAvailable || plan.WorkingWindows.Count == 0)
         {
             return [];
         }
 
-        var dayOpen = date.ToDateTime(TimeOnly.FromTimeSpan(ClinicValidationService.ClinicOpenTime));
-        var dayClose = date.ToDateTime(TimeOnly.FromTimeSpan(ClinicValidationService.ClinicCloseTime));
         var referenceNow = now ?? clock.Now;
-
-        var cursor = dayOpen;
-        if (referenceNow > cursor)
-        {
-            // Round up to the next whole minute so displayed slots are strictly in the future.
-            var nextMinute = new DateTime(
-                referenceNow.Year, referenceNow.Month, referenceNow.Day,
-                referenceNow.Hour, referenceNow.Minute, 0).AddMinutes(1);
-            if (nextMinute > cursor)
-            {
-                cursor = nextMinute;
-            }
-        }
-
-        if (cursor >= dayClose)
-        {
-            return [];
-        }
-
         var dayStart = date.ToDateTime(TimeOnly.MinValue);
         var dayEnd = dayStart.AddDays(1);
 
@@ -122,31 +107,65 @@ public class AvailabilityService(AppDbContext db, ClinicClock clock)
         var minDuration = TimeSpan.FromMinutes(ClinicValidationService.MinDurationMinutes);
         var slots = new List<TimeSlot>();
 
-        foreach (var appt in booked)
+        foreach (var (windowStartTime, windowEndTime) in plan.WorkingWindows)
         {
-            if (appt.StartTime > cursor)
+            var windowOpen = date.ToDateTime(windowStartTime);
+            var windowClose = date.ToDateTime(windowEndTime);
+
+            var cursor = windowOpen;
+            if (referenceNow > cursor)
             {
-                var freeEnd = appt.StartTime < dayClose ? appt.StartTime : dayClose;
-                if (freeEnd - cursor >= minDuration)
+                // Round up to the next whole minute so displayed slots are strictly in the future.
+                var nextMinute = new DateTime(
+                    referenceNow.Year, referenceNow.Month, referenceNow.Day,
+                    referenceNow.Hour, referenceNow.Minute, 0).AddMinutes(1);
+                if (nextMinute > cursor)
                 {
-                    slots.Add(new TimeSlot(cursor, freeEnd));
+                    cursor = nextMinute;
                 }
             }
 
-            if (appt.EndTime > cursor)
+            if (cursor >= windowClose)
             {
-                cursor = appt.EndTime;
+                continue;
             }
 
-            if (cursor >= dayClose)
+            foreach (var appt in booked)
             {
-                break;
-            }
-        }
+                if (appt.EndTime <= cursor)
+                {
+                    continue;
+                }
 
-        if (dayClose - cursor >= minDuration)
-        {
-            slots.Add(new TimeSlot(cursor, dayClose));
+                if (appt.StartTime >= windowClose)
+                {
+                    break;
+                }
+
+                if (appt.StartTime > cursor)
+                {
+                    var freeEnd = appt.StartTime < windowClose ? appt.StartTime : windowClose;
+                    if (freeEnd - cursor >= minDuration)
+                    {
+                        slots.Add(new TimeSlot(cursor, freeEnd));
+                    }
+                }
+
+                if (appt.EndTime > cursor)
+                {
+                    cursor = appt.EndTime;
+                }
+
+                if (cursor >= windowClose)
+                {
+                    break;
+                }
+            }
+
+            if (windowClose - cursor >= minDuration)
+            {
+                slots.Add(new TimeSlot(cursor, windowClose));
+            }
         }
 
         return slots;

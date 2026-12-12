@@ -57,6 +57,9 @@
                             @if (isAdmin)
                             {
                                 <li class="nav-item">
+                                    <a class="@NavClass("/Holidays")" asp-area="" asp-page="/Holidays/Index">Holidays</a>
+                                </li>
+                                <li class="nav-item">
                                     <a class="@NavClass("/Staff")" asp-area="" asp-page="/Staff/Index">Staff</a>
                                 </li>
                             }

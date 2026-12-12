@@ -55,6 +55,31 @@ namespace ClinicBooking.Migrations
                     b.ToTable("Appointments");
                 });
 
+            modelBuilder.Entity("ClinicBooking.Models.ClinicHoliday", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Date")
+                        .IsUnique();
+
+                    b.ToTable("ClinicHolidays");
+                });
+
             modelBuilder.Entity("ClinicBooking.Models.Doctor", b =>
                 {
                     b.Property<int>("Id")
@@ -108,6 +133,71 @@ namespace ClinicBooking.Migrations
                             IsActive = true,
                             Specialization = "Dermatology"
                         });
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.DoctorLeave", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("DoctorId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DoctorId", "StartDate", "EndDate");
+
+                    b.ToTable("DoctorLeaves");
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.DoctorSchedule", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<TimeOnly?>("BreakEndTime")
+                        .HasColumnType("TEXT");
+
+                    b.Property<TimeOnly?>("BreakStartTime")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("DayOfWeek")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("DoctorId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<TimeOnly>("EndTime")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsWorkingDay")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<TimeOnly>("StartTime")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DoctorId", "DayOfWeek")
+                        .IsUnique();
+
+                    b.ToTable("DoctorSchedules");
                 });
 
             modelBuilder.Entity("ClinicBooking.Models.Patient", b =>
@@ -416,6 +506,28 @@ namespace ClinicBooking.Migrations
                     b.Navigation("Patient");
                 });
 
+            modelBuilder.Entity("ClinicBooking.Models.DoctorLeave", b =>
+                {
+                    b.HasOne("ClinicBooking.Models.Doctor", "Doctor")
+                        .WithMany("Leaves")
+                        .HasForeignKey("DoctorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Doctor");
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.DoctorSchedule", b =>
+                {
+                    b.HasOne("ClinicBooking.Models.Doctor", "Doctor")
+                        .WithMany("Schedules")
+                        .HasForeignKey("DoctorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Doctor");
+                });
+
             modelBuilder.Entity("ClinicBooking.Models.Patient", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser", "User")
@@ -480,6 +592,10 @@ namespace ClinicBooking.Migrations
             modelBuilder.Entity("ClinicBooking.Models.Doctor", b =>
                 {
                     b.Navigation("Appointments");
+
+                    b.Navigation("Leaves");
+
+                    b.Navigation("Schedules");
                 });
 
             modelBuilder.Entity("ClinicBooking.Models.Patient", b =>

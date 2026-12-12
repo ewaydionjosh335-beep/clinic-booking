@@ -69,10 +69,11 @@ else
                                 <span class="badge bg-secondary">Inactive</span>
                             }
                         </td>
-                        <td class="text-end text-nowrap actions-cell">
+                        <td class="text-end text-lg-nowrap actions-cell">
                             <a asp-page="./Details" asp-route-id="@doctor.Id" class="btn btn-sm btn-outline-secondary">Details</a>
                             @if (isAdmin)
                             {
+                                <a asp-page="./Schedule" asp-route-id="@doctor.Id" class="btn btn-sm btn-outline-info">Schedule</a>
                                 <a asp-page="./Edit" asp-route-id="@doctor.Id" class="btn btn-sm btn-outline-primary">Edit</a>
                                 <a asp-page="./Delete" asp-route-id="@doctor.Id" class="btn btn-sm btn-outline-danger">Delete</a>
                             }

@@ -10,6 +10,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<Patient> Patients => Set<Patient>();
     public DbSet<Doctor> Doctors => Set<Doctor>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
+    public DbSet<DoctorSchedule> DoctorSchedules => Set<DoctorSchedule>();
+    public DbSet<DoctorLeave> DoctorLeaves => Set<DoctorLeave>();
+    public DbSet<ClinicHoliday> ClinicHolidays => Set<ClinicHoliday>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -38,6 +41,31 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
                 .WithMany(d => d.Appointments)
                 .HasForeignKey(a => a.DoctorId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<DoctorSchedule>(entity =>
+        {
+            entity.HasIndex(s => new { s.DoctorId, s.DayOfWeek }).IsUnique();
+
+            entity.HasOne(s => s.Doctor)
+                .WithMany(d => d.Schedules)
+                .HasForeignKey(s => s.DoctorId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<DoctorLeave>(entity =>
+        {
+            entity.HasIndex(l => new { l.DoctorId, l.StartDate, l.EndDate });
+
+            entity.HasOne(l => l.Doctor)
+                .WithMany(d => d.Leaves)
+                .HasForeignKey(l => l.DoctorId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ClinicHoliday>(entity =>
+        {
+            entity.HasIndex(h => h.Date).IsUnique();
         });
 
         modelBuilder.Entity<Doctor>().HasData(

@@ -96,6 +96,15 @@ public class AppointmentService(
                 return new AppointmentResult(false, "Inactive doctors cannot receive new bookings.");
             }
 
+            var scheduleError = await availability.ValidateDoctorScheduleAsync(
+                appointment.DoctorId,
+                appointment.StartTime,
+                appointment.EndTime);
+            if (scheduleError is not null)
+            {
+                return new AppointmentResult(false, scheduleError, IsConflict: true);
+            }
+
             var conflict = await availability.FindConflictAsync(
                 appointment.DoctorId,
                 appointment.PatientId,
@@ -166,6 +175,18 @@ public class AppointmentService(
                 return new AppointmentResult(false, "Inactive doctors cannot receive new bookings.");
             }
 
+            if (timeChanged || existing.DoctorId != appointment.DoctorId)
+            {
+                var scheduleError = await availability.ValidateDoctorScheduleAsync(
+                    appointment.DoctorId,
+                    appointment.StartTime,
+                    appointment.EndTime);
+                if (scheduleError is not null)
+                {
+                    return new AppointmentResult(false, scheduleError, IsConflict: true);
+                }
+            }
+
             var conflict = await availability.FindConflictAsync(
                 appointment.DoctorId,
                 appointment.PatientId,
@@ -227,6 +248,15 @@ public class AppointmentService(
             if (isPatientActor && existing.StartTime <= referenceNow)
             {
                 return new AppointmentResult(false, "You can only reschedule future appointments.");
+            }
+
+            var scheduleError = await availability.ValidateDoctorScheduleAsync(
+                existing.DoctorId,
+                startTime,
+                endTime);
+            if (scheduleError is not null)
+            {
+                return new AppointmentResult(false, scheduleError, IsConflict: true);
             }
 
             var conflict = await availability.FindConflictAsync(

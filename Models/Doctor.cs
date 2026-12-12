@@ -19,4 +19,6 @@ public class Doctor
     public bool IsActive { get; set; } = true;
 
     public ICollection<Appointment> Appointments { get; set; } = [];
+    public ICollection<DoctorSchedule> Schedules { get; set; } = [];
+    public ICollection<DoctorLeave> Leaves { get; set; } = [];
 }

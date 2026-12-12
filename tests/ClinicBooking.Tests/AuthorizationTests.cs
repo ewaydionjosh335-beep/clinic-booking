@@ -67,6 +67,8 @@ public class AuthorizationTests : IDisposable
     [InlineData(typeof(Pages.Doctors.CreateModel), Roles.Admin)]
     [InlineData(typeof(Pages.Doctors.EditModel), Roles.Admin)]
     [InlineData(typeof(Pages.Doctors.DeleteModel), Roles.Admin)]
+    [InlineData(typeof(Pages.Doctors.ScheduleModel), Roles.Admin)]
+    [InlineData(typeof(Pages.Holidays.IndexModel), Roles.Admin)]
     [InlineData(typeof(Pages.Doctors.IndexModel), Roles.AdminOrStaff)]
     [InlineData(typeof(Pages.Doctors.DetailsModel), Roles.AdminOrStaff)]
     [InlineData(typeof(Pages.Patients.IndexModel), Roles.AdminOrStaff)]
