@@ -5,90 +5,104 @@
     ViewData["Title"] = "Edit Appointment";
 }
 
-<h1>Edit Appointment</h1>
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">Edit Appointment</h1>
+        <p class="cb-page-subtitle">Update patient, doctor, service, time, or visit reason.</p>
+    </div>
+    <div class="page-actions">
+        <a asp-page="./Details" asp-route-id="@Model.Appointment.Id" class="btn btn-outline-secondary">Back to Details</a>
+    </div>
+</div>
 
 <div class="row">
-    <div class="col-md-6">
-        <form method="post">
-            <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+    <div class="col-lg-8 col-xl-7">
+        <div class="cb-form-card">
+            <form method="post">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger mb-4" role="alert"></div>
 
-            @if (Model.ShowAvailability)
-            {
-                <div class="alert alert-info mb-3">
-                    <strong>Available slots for @Model.SelectedDoctorName on @Model.SelectedDate.ToString("yyyy-MM-dd"):</strong>
-                    @if (Model.AvailableSlots.Count == 0)
-                    {
-                        <div class="mt-1">No available slots remaining on this date.</div>
-                    }
-                    else
-                    {
-                        <ul class="mb-0 mt-1">
-                            @foreach (var slot in Model.AvailableSlots)
-                            {
-                                <li>@slot.Start.ToString("HH:mm") – @slot.End.ToString("HH:mm")</li>
-                            }
-                        </ul>
-                    }
+                @if (Model.ShowAvailability)
+                {
+                    <div class="alert alert-info mb-4">
+                        <strong>Available slots for @Model.SelectedDoctorName on @Model.SelectedDate.ToString("yyyy-MM-dd"):</strong>
+                        @if (Model.AvailableSlots.Count == 0)
+                        {
+                            <div class="mt-1">No available slots remaining on this date.</div>
+                        }
+                        else
+                        {
+                            <ul class="cb-available-pill-list">
+                                @foreach (var slot in Model.AvailableSlots)
+                                {
+                                    <li>@slot.Start.ToString("HH:mm") – @slot.End.ToString("HH:mm")</li>
+                                }
+                            </ul>
+                        }
+                    </div>
+                }
+                <input type="hidden" asp-for="Appointment.Id" />
+
+                <div class="mb-3">
+                    <label asp-for="Appointment.PatientId" class="form-label">Patient</label>
+                    <select asp-for="Appointment.PatientId" asp-items="Model.PatientOptions" class="form-select"></select>
+                    <span asp-validation-for="Appointment.PatientId" class="text-danger"></span>
                 </div>
-            }
-            <input type="hidden" asp-for="Appointment.Id" />
 
-            <div class="mb-3">
-                <label asp-for="Appointment.PatientId" class="form-label">Patient</label>
-                <select asp-for="Appointment.PatientId" asp-items="Model.PatientOptions" class="form-select"></select>
-                <span asp-validation-for="Appointment.PatientId" class="text-danger"></span>
-            </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-12 col-sm-6">
+                        <label asp-for="Appointment.DoctorId" class="form-label">Doctor</label>
+                        <select asp-for="Appointment.DoctorId" asp-items="Model.DoctorOptions" class="form-select"></select>
+                        <span asp-validation-for="Appointment.DoctorId" class="text-danger"></span>
+                    </div>
 
-            <div class="mb-3">
-                <label asp-for="Appointment.DoctorId" class="form-label">Doctor</label>
-                <select asp-for="Appointment.DoctorId" asp-items="Model.DoctorOptions" class="form-select"></select>
-                <span asp-validation-for="Appointment.DoctorId" class="text-danger"></span>
-            </div>
+                    <div class="col-12 col-sm-6">
+                        <label asp-for="Appointment.ClinicServiceId" class="form-label">Service (optional)</label>
+                        <select asp-for="Appointment.ClinicServiceId" asp-items="Model.ServiceOptions" class="form-select">
+                            <option value="">-- None (custom duration) --</option>
+                        </select>
+                        <span asp-validation-for="Appointment.ClinicServiceId" class="text-danger"></span>
+                    </div>
+                </div>
 
-            <div class="mb-3">
-                <label asp-for="Appointment.ClinicServiceId" class="form-label">Service (optional)</label>
-                <select asp-for="Appointment.ClinicServiceId" asp-items="Model.ServiceOptions" class="form-select">
-                    <option value="">-- None (custom duration) --</option>
-                </select>
-                <span asp-validation-for="Appointment.ClinicServiceId" class="text-danger"></span>
-            </div>
+                <div class="row g-3 mb-2">
+                    <div class="col-12 col-sm-6">
+                        <label asp-for="Appointment.StartTime" class="form-label">Start Time</label>
+                        <input asp-for="Appointment.StartTime" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control"
+                               data-val-futuretime="Appointment start time must be in the future."
+                               data-val-futuretime-origstart="@Model.OriginalStartTime.ToString("yyyy-MM-ddTHH:mm")"
+                               data-val-futuretime-origend="@Model.OriginalEndTime.ToString("yyyy-MM-ddTHH:mm")"
+                               data-val-futuretime-end="#Appointment_EndTime"
+                               data-val-clinichours="Appointments must be within clinic hours: Monday to Saturday, 8:00 AM to 5:00 PM."
+                               data-val-clinichours-other="#Appointment_EndTime" />
+                        <span asp-validation-for="Appointment.StartTime" class="text-danger"></span>
+                    </div>
 
-            <div class="mb-3">
-                <label asp-for="Appointment.StartTime" class="form-label">Start Time</label>
-                <input asp-for="Appointment.StartTime" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control"
-                       data-val-futuretime="Appointment start time must be in the future."
-                       data-val-futuretime-origstart="@Model.OriginalStartTime.ToString("yyyy-MM-ddTHH:mm")"
-                       data-val-futuretime-origend="@Model.OriginalEndTime.ToString("yyyy-MM-ddTHH:mm")"
-                       data-val-futuretime-end="#Appointment_EndTime"
-                       data-val-clinichours="Appointments must be within clinic hours: Monday to Saturday, 8:00 AM to 5:00 PM."
-                       data-val-clinichours-other="#Appointment_EndTime" />
-                <span asp-validation-for="Appointment.StartTime" class="text-danger"></span>
-                <div class="form-text">Clinic hours: Monday to Saturday, 8:00 AM – 5:00 PM (@ClinicClock.TimeZoneId). Duration: 15 – 120 minutes.</div>
-            </div>
+                    <div class="col-12 col-sm-6">
+                        <label asp-for="Appointment.EndTime" class="form-label">End Time</label>
+                        <input asp-for="Appointment.EndTime" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control"
+                               data-val-afterstart="End time must be after start time."
+                               data-val-afterstart-other="#Appointment_StartTime"
+                               data-val-duration="Appointment duration must be between 15 and 120 minutes."
+                               data-val-duration-other="#Appointment_StartTime"
+                               data-val-clinichours="Appointments must be within clinic hours: Monday to Saturday, 8:00 AM to 5:00 PM."
+                               data-val-clinichours-other="#Appointment_StartTime" />
+                        <span asp-validation-for="Appointment.EndTime" class="text-danger"></span>
+                    </div>
+                </div>
+                <div class="form-text mb-3">Clinic hours: Monday to Saturday, 8:00 AM – 5:00 PM (@ClinicClock.TimeZoneId). Duration: 15 – 120 minutes.</div>
 
-            <div class="mb-3">
-                <label asp-for="Appointment.EndTime" class="form-label">End Time</label>
-                <input asp-for="Appointment.EndTime" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control"
-                       data-val-afterstart="End time must be after start time."
-                       data-val-afterstart-other="#Appointment_StartTime"
-                       data-val-duration="Appointment duration must be between 15 and 120 minutes."
-                       data-val-duration-other="#Appointment_StartTime"
-                       data-val-clinichours="Appointments must be within clinic hours: Monday to Saturday, 8:00 AM to 5:00 PM."
-                       data-val-clinichours-other="#Appointment_StartTime" />
-                <span asp-validation-for="Appointment.EndTime" class="text-danger"></span>
-            </div>
+                <div class="mb-3">
+                    <label asp-for="Appointment.Reason" class="form-label">Reason</label>
+                    <textarea asp-for="Appointment.Reason" class="form-control" rows="3"></textarea>
+                    <span asp-validation-for="Appointment.Reason" class="text-danger"></span>
+                </div>
 
-            <div class="mb-3">
-                <label asp-for="Appointment.Reason" class="form-label">Reason</label>
-                <textarea asp-for="Appointment.Reason" class="form-control" rows="3"></textarea>
-                <span asp-validation-for="Appointment.Reason" class="text-danger"></span>
-            </div>
-
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary">Save Changes</button>
-                <a asp-page="./Details" asp-route-id="@Model.Appointment.Id" class="btn btn-secondary">Cancel</a>
-            </div>
-        </form>
+                <div class="cb-form-actions">
+                    <button type="submit" class="btn btn-primary">Save Changes</button>
+                    <a asp-page="./Details" asp-route-id="@Model.Appointment.Id" class="btn btn-outline-secondary">Cancel</a>
+                </div>
+            </form>
+        </div>
     </div>
 </div>
 

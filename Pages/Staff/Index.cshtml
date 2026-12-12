@@ -4,63 +4,80 @@
     ViewData["Title"] = "Staff Accounts";
 }
 
-<div class="page-header mb-3">
-    <h1 class="mb-0">Staff Accounts</h1>
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">Staff Accounts</h1>
+        <p class="cb-page-subtitle">Manage front-desk staff login access.</p>
+    </div>
     <div class="page-actions">
-        <a asp-page="./Create" class="btn btn-primary">Add Staff Account</a>
+        <a asp-page="./Create" class="btn btn-primary">
+            <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 5v14" />
+                <path d="M5 12h14" />
+            </svg>
+            Add Staff Account
+        </a>
     </div>
 </div>
 
 @if (Model.StaffAccounts.Count == 0)
 {
-    <div class="alert alert-info">
-        No staff accounts yet. Create one to grant clinic staff access.
+    <div class="cb-empty-state">
+        <h2 class="cb-empty-title">No staff accounts yet</h2>
+        <p class="cb-empty-copy">Create a staff account to grant front-desk access to appointments and patients.</p>
+        <div class="form-actions justify-content-md-center">
+            <a asp-page="./Create" class="btn btn-primary">Add Staff Account</a>
+        </div>
     </div>
 }
 else
 {
-    <div class="table-responsive">
-        <table class="table table-striped align-middle responsive-cards">
-            <thead>
-                <tr>
-                    <th>Email</th>
-                    <th>Status</th>
-                    <th class="text-end">Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var account in Model.StaffAccounts)
-                {
+    <div class="cb-table-card">
+        <div class="table-responsive">
+            <table class="table cb-table-clean align-middle responsive-cards">
+                <thead>
                     <tr>
-                        <td data-label="Email">@account.Email</td>
-                        <td data-label="Status">
-                            @if (account.IsActive)
-                            {
-                                <span class="badge bg-success">Active</span>
-                            }
-                            else
-                            {
-                                <span class="badge bg-secondary">Deactivated</span>
-                            }
-                        </td>
-                        <td class="text-end text-nowrap actions-cell">
-                            @if (account.IsActive)
-                            {
-                                <form method="post" asp-page-handler="Deactivate" asp-route-id="@account.Id" class="d-md-inline"
-                                      onsubmit="return confirm('Deactivate this staff account? They will no longer be able to sign in.');">
-                                    <button type="submit" class="btn btn-sm btn-outline-danger">Deactivate</button>
-                                </form>
-                            }
-                            else
-                            {
-                                <form method="post" asp-page-handler="Reactivate" asp-route-id="@account.Id" class="d-md-inline">
-                                    <button type="submit" class="btn btn-sm btn-outline-success">Reactivate</button>
-                                </form>
-                            }
-                        </td>
+                        <th>Email</th>
+                        <th>Status</th>
+                        <th class="text-end">Actions</th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var account in Model.StaffAccounts)
+                    {
+                        <tr>
+                            <td data-label="Email" class="fw-semibold">@account.Email</td>
+                            <td data-label="Status">
+                                @if (account.IsActive)
+                                {
+                                    <span class="badge bg-success">Active</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">Deactivated</span>
+                                }
+                            </td>
+                            <td class="text-end text-nowrap actions-cell">
+                                <div class="cb-table-actions">
+                                    @if (account.IsActive)
+                                    {
+                                        <form method="post" asp-page-handler="Deactivate" asp-route-id="@account.Id" class="d-md-inline"
+                                              onsubmit="return confirm('Deactivate this staff account? They will no longer be able to sign in.');">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">Deactivate</button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <form method="post" asp-page-handler="Reactivate" asp-route-id="@account.Id" class="d-md-inline">
+                                            <button type="submit" class="btn btn-sm btn-outline-success">Reactivate</button>
+                                        </form>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     </div>
 }

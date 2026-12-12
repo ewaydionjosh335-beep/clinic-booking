@@ -5,117 +5,143 @@
     ViewData["Title"] = "Doctor Details";
 }
 
-<div class="page-header mb-3">
-    <h1 class="mb-0">Doctor Details</h1>
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">@Model.Doctor.FullName</h1>
+        <p class="cb-page-subtitle">@Model.Doctor.Specialization</p>
+    </div>
     <div class="page-actions">
         @if (User.IsInRole(Roles.Admin))
         {
-            <a asp-page="./Schedule" asp-route-id="@Model.Doctor.Id" class="btn btn-outline-info">Manage Schedule &amp; Leave</a>
+            <a asp-page="./Schedule" asp-route-id="@Model.Doctor.Id" class="btn btn-outline-primary">Manage Schedule &amp; Leave</a>
             <a asp-page="./Edit" asp-route-id="@Model.Doctor.Id" class="btn btn-primary">Edit</a>
             <a asp-page="./Delete" asp-route-id="@Model.Doctor.Id" class="btn btn-outline-danger">Delete</a>
         }
-        <a asp-page="./Index" class="btn btn-secondary">Back to List</a>
+        <a asp-page="./Index" class="btn btn-outline-secondary">Back to List</a>
     </div>
 </div>
 
-<dl class="row mt-3">
-    <dt class="col-sm-3">Full Name</dt>
-    <dd class="col-sm-9">@Model.Doctor.FullName</dd>
+<div class="cb-detail-card">
+    <dl class="cb-detail-grid">
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">Full Name</dt>
+            <dd class="cb-detail-value">@Model.Doctor.FullName</dd>
+        </div>
 
-    <dt class="col-sm-3">Specialization</dt>
-    <dd class="col-sm-9">@Model.Doctor.Specialization</dd>
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">Specialization</dt>
+            <dd class="cb-detail-value">@Model.Doctor.Specialization</dd>
+        </div>
 
-    <dt class="col-sm-3">Email</dt>
-    <dd class="col-sm-9">@Model.Doctor.Email</dd>
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">Email</dt>
+            <dd class="cb-detail-value">@Model.Doctor.Email</dd>
+        </div>
 
-    <dt class="col-sm-3">Status</dt>
-    <dd class="col-sm-9">
-        @if (Model.Doctor.IsActive)
-        {
-            <span class="badge bg-success">Active</span>
-        }
-        else
-        {
-            <span class="badge bg-secondary">Inactive</span>
-            <span class="text-muted ms-1">(cannot receive new bookings)</span>
-        }
-    </dd>
-</dl>
-
-<h2 class="h5 mt-4 mb-2">
-    Weekly Working Hours
-    @if (!Model.HasCustomSchedule)
-    {
-        <span class="badge bg-light text-dark border fw-normal ms-1">Default clinic hours</span>
-    }
-</h2>
-<div class="table-responsive mb-4">
-    <table class="table table-sm table-striped align-middle responsive-cards">
-        <thead>
-            <tr>
-                <th>Day</th>
-                <th>Working Hours</th>
-                <th>Break</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var day in Model.WeeklySchedule)
-            {
-                <tr>
-                    <td data-label="Day" class="fw-semibold">@day.DayOfWeek</td>
-                    <td data-label="Working Hours">
-                        @if (day.IsWorkingDay)
-                        {
-                            @($"{day.StartTime:HH:mm} – {day.EndTime:HH:mm}")
-                        }
-                        else
-                        {
-                            <span class="text-muted">Day off</span>
-                        }
-                    </td>
-                    <td data-label="Break">
-                        @if (day.IsWorkingDay && day.BreakStartTime.HasValue && day.BreakEndTime.HasValue)
-                        {
-                            @($"{day.BreakStartTime.Value:HH:mm} – {day.BreakEndTime.Value:HH:mm}")
-                        }
-                        else
-                        {
-                            <span class="text-muted">&mdash;</span>
-                        }
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </table>
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">Status</dt>
+            <dd class="cb-detail-value d-flex flex-wrap align-items-center gap-2">
+                @if (Model.Doctor.IsActive)
+                {
+                    <span class="badge bg-success">Active</span>
+                }
+                else
+                {
+                    <span class="badge bg-secondary">Inactive</span>
+                    <span class="text-muted small">Cannot receive new bookings</span>
+                }
+            </dd>
+        </div>
+    </dl>
 </div>
 
-<h2 class="h5 mb-2">Upcoming Leave</h2>
-@if (Model.UpcomingLeaves.Count == 0)
-{
-    <p class="text-muted">No upcoming leave scheduled.</p>
-}
-else
-{
+<div class="cb-section-header">
+    <div class="cb-section-title-group">
+        <h2 class="cb-section-title">Weekly Working Hours</h2>
+        @if (!Model.HasCustomSchedule)
+        {
+            <span class="badge bg-light">Default clinic hours</span>
+        }
+    </div>
+</div>
+
+<div class="cb-table-card">
     <div class="table-responsive">
-        <table class="table table-sm table-striped align-middle responsive-cards">
+        <table class="table cb-table-clean align-middle responsive-cards">
             <thead>
                 <tr>
-                    <th>Dates</th>
-                    <th>Reason</th>
+                    <th>Day</th>
+                    <th>Working Hours</th>
+                    <th>Break</th>
                 </tr>
             </thead>
             <tbody>
-                @foreach (var leave in Model.UpcomingLeaves)
+                @foreach (var day in Model.WeeklySchedule)
                 {
-                    var dateLabel = leave.StartDate == leave.EndDate
-                        ? leave.StartDate.ToString("yyyy-MM-dd")
-                        : $"{leave.StartDate:yyyy-MM-dd} – {leave.EndDate:yyyy-MM-dd}";
                     <tr>
-                        <td data-label="Dates" class="text-nowrap">@dateLabel</td>
-                        <td data-label="Reason">@leave.Reason</td>
+                        <td data-label="Day" class="fw-semibold">@day.DayOfWeek</td>
+                        <td data-label="Working Hours">
+                            @if (day.IsWorkingDay)
+                            {
+                                @($"{day.StartTime:HH:mm} – {day.EndTime:HH:mm}")
+                            }
+                            else
+                            {
+                                <span class="text-muted">Day off</span>
+                            }
+                        </td>
+                        <td data-label="Break">
+                            @if (day.IsWorkingDay && day.BreakStartTime.HasValue && day.BreakEndTime.HasValue)
+                            {
+                                @($"{day.BreakStartTime.Value:HH:mm} – {day.BreakEndTime.Value:HH:mm}")
+                            }
+                            else
+                            {
+                                <span class="text-muted">&mdash;</span>
+                            }
+                        </td>
                     </tr>
                 }
             </tbody>
         </table>
+    </div>
+</div>
+
+<div class="cb-section-header">
+    <div class="cb-section-title-group">
+        <h2 class="cb-section-title">Upcoming Leave</h2>
+        <span class="cb-section-count">@Model.UpcomingLeaves.Count</span>
+    </div>
+</div>
+
+@if (Model.UpcomingLeaves.Count == 0)
+{
+    <div class="cb-empty-inline">No upcoming leave scheduled.</div>
+}
+else
+{
+    <div class="cb-table-card">
+        <div class="table-responsive">
+            <table class="table cb-table-clean align-middle responsive-cards">
+                <thead>
+                    <tr>
+                        <th>Dates</th>
+                        <th>Reason</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var leave in Model.UpcomingLeaves)
+                    {
+                        var dateLabel = leave.StartDate == leave.EndDate
+                            ? leave.StartDate.ToString("yyyy-MM-dd")
+                            : $"{leave.StartDate:yyyy-MM-dd} – {leave.EndDate:yyyy-MM-dd}";
+                        <tr>
+                            <td data-label="Dates" class="text-lg-nowrap fw-semibold">@dateLabel</td>
+                            <td data-label="Reason">@leave.Reason</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     </div>
 }

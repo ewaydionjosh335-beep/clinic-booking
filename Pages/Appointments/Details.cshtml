@@ -7,185 +7,209 @@
     var status = Model.Appointment.Status;
 }
 
-<div class="page-header mb-3">
+<div class="page-header mb-4">
     <div>
         <h1 class="mb-1">Appointment Details</h1>
         @if (!string.IsNullOrWhiteSpace(Model.Appointment.BookingReference))
         {
-            <div class="text-muted">
-                Reference: <code class="fs-6">@Model.Appointment.BookingReference</code>
+            <div class="cb-page-subtitle">
+                Reference: <code>@Model.Appointment.BookingReference</code>
             </div>
         }
     </div>
-    <div>
-        <span class="badge fs-6 @status.ToBadgeClass()">@status.ToDisplayName()</span>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <span class="cb-status-badge-lg">
+            <partial name="_AppointmentStatusBadge" model="status" />
+        </span>
+        <a asp-page="./Index" class="btn btn-outline-secondary btn-sm">Back to List</a>
     </div>
 </div>
 
-<dl class="row mt-3">
-    <dt class="col-sm-3">Patient</dt>
-    <dd class="col-sm-9">
-        @Model.Appointment.Patient?.FirstName @Model.Appointment.Patient?.LastName
-        <span class="text-muted">(@Model.Appointment.Patient?.Email)</span>
-    </dd>
+<div class="cb-detail-card">
+    <dl class="cb-detail-grid">
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">Start Time</dt>
+            <dd class="cb-detail-value">
+                @Model.Appointment.StartTime.ToString("dddd, MMM d, yyyy · HH:mm")
+                <span class="cb-detail-sub">@Model.ClinicTimeZoneId</span>
+            </dd>
+        </div>
 
-    <dt class="col-sm-3">Doctor</dt>
-    <dd class="col-sm-9">
-        @Model.Appointment.Doctor?.FullName
-        <span class="text-muted">(@Model.Appointment.Doctor?.Specialization)</span>
-    </dd>
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">End Time</dt>
+            <dd class="cb-detail-value">
+                @Model.Appointment.EndTime.ToString("dddd, MMM d, yyyy · HH:mm")
+                <span class="cb-detail-sub">@Model.ClinicTimeZoneId</span>
+            </dd>
+        </div>
 
-    <dt class="col-sm-3">Service</dt>
-    <dd class="col-sm-9">
-        @if (Model.Appointment.ClinicService is not null)
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">Patient</dt>
+            <dd class="cb-detail-value">
+                @Model.Appointment.Patient?.FirstName @Model.Appointment.Patient?.LastName
+                <span class="cb-detail-sub">@Model.Appointment.Patient?.Email</span>
+            </dd>
+        </div>
+
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">Doctor</dt>
+            <dd class="cb-detail-value">
+                @Model.Appointment.Doctor?.FullName
+                <span class="cb-detail-sub">@Model.Appointment.Doctor?.Specialization</span>
+            </dd>
+        </div>
+
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">Service</dt>
+            <dd class="cb-detail-value">
+                @if (Model.Appointment.ClinicService is not null)
+                {
+                    @($"{Model.Appointment.ClinicService.Name} ({Model.Appointment.ClinicService.DurationMinutes} min)")
+                }
+                else
+                {
+                    <span class="text-muted">&mdash;</span>
+                }
+            </dd>
+        </div>
+
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">Created At (UTC)</dt>
+            <dd class="cb-detail-value">@Model.Appointment.CreatedAt.ToString("yyyy-MM-dd HH:mm")</dd>
+        </div>
+
+        @if (isStaffOrAdmin)
         {
-            @($"{Model.Appointment.ClinicService.Name} ({Model.Appointment.ClinicService.DurationMinutes} min)")
+            <div class="cb-detail-item">
+                <dt class="cb-detail-label">24h Reminder</dt>
+                <dd class="cb-detail-value">
+                    @if (Model.Appointment.ReminderSentAtUtc.HasValue)
+                    {
+                        <span class="badge bg-info">Sent</span>
+                        <span class="cb-detail-sub">@Model.ToClinicTime(Model.Appointment.ReminderSentAtUtc.Value).ToString("yyyy-MM-dd HH:mm") (@Model.ClinicTimeZoneId)</span>
+                    }
+                    else
+                    {
+                        <span class="text-muted">Not sent yet</span>
+                    }
+                </dd>
+            </div>
         }
-        else
-        {
-            <span class="text-muted">&mdash;</span>
-        }
-    </dd>
 
-    <dt class="col-sm-3">Start Time</dt>
-    <dd class="col-sm-9">@Model.Appointment.StartTime.ToString("yyyy-MM-dd HH:mm") (@Model.ClinicTimeZoneId)</dd>
+        <div class="cb-detail-item cb-detail-item-full">
+            <dt class="cb-detail-label">Reason for Visit</dt>
+            <dd class="cb-detail-value">@Model.Appointment.Reason</dd>
+        </div>
+    </dl>
 
-    <dt class="col-sm-3">End Time</dt>
-    <dd class="col-sm-9">@Model.Appointment.EndTime.ToString("yyyy-MM-dd HH:mm") (@Model.ClinicTimeZoneId)</dd>
-
-    <dt class="col-sm-3">Reason</dt>
-    <dd class="col-sm-9">@Model.Appointment.Reason</dd>
-
-    <dt class="col-sm-3">Created At (UTC)</dt>
-    <dd class="col-sm-9">@Model.Appointment.CreatedAt.ToString("yyyy-MM-dd HH:mm")</dd>
-
-    @if (isStaffOrAdmin)
+    @if (!isStaffOrAdmin && status.IsActive() && !Model.CanModify)
     {
-        <dt class="col-sm-3">24h Reminder</dt>
-        <dd class="col-sm-9">
-            @if (Model.Appointment.ReminderSentAtUtc.HasValue)
+        <div class="alert alert-light mt-4 mb-0" role="alert">
+            Online cancellation and rescheduling close @Model.PatientModifyCutoffHours hours before the appointment. Please contact the clinic for changes.
+        </div>
+    }
+
+    @{
+        var hasWorkflowActions =
+            (status == AppointmentStatus.Pending && isStaffOrAdmin) ||
+            (status.IsActive() && (isStaffOrAdmin || Model.CanModify));
+    }
+    @if (hasWorkflowActions)
+    {
+        <div class="cb-form-actions">
+            @if (status == AppointmentStatus.Pending && isStaffOrAdmin)
             {
-                <span class="badge bg-info text-dark">Sent</span>
-                <span class="text-muted ms-1">@Model.ToClinicTime(Model.Appointment.ReminderSentAtUtc.Value).ToString("yyyy-MM-dd HH:mm") (@Model.ClinicTimeZoneId)</span>
+                <form method="post" asp-page-handler="Confirm" asp-route-id="@Model.Appointment.Id" class="d-md-inline">
+                    <button type="submit" class="btn btn-primary">Confirm Booking</button>
+                </form>
             }
-            else
+
+            @if (status.IsActive())
             {
-                <span class="text-muted">Not sent yet</span>
+                if (isStaffOrAdmin)
+                {
+                    <a asp-page="./Edit" asp-route-id="@Model.Appointment.Id" class="btn btn-outline-secondary">Edit</a>
+                }
+                if (Model.CanModify)
+                {
+                    <a asp-page="./Reschedule" asp-route-id="@Model.Appointment.Id" class="btn btn-outline-primary">Reschedule</a>
+                }
+                if (isStaffOrAdmin && status == AppointmentStatus.Confirmed)
+                {
+                    <form method="post" asp-page-handler="Complete" asp-route-id="@Model.Appointment.Id" class="d-md-inline">
+                        <button type="submit" class="btn btn-success">Mark Completed</button>
+                    </form>
+                    <form method="post" asp-page-handler="MarkNoShow" asp-route-id="@Model.Appointment.Id" class="d-md-inline"
+                          onsubmit="return confirm('Mark this appointment as No-Show?');">
+                        <button type="submit" class="btn btn-outline-warning">Mark No-Show</button>
+                    </form>
+                }
+                if (Model.CanModify)
+                {
+                    <form method="post" asp-page-handler="Cancel" asp-route-id="@Model.Appointment.Id" class="d-md-inline"
+                          onsubmit="return confirm('Cancel this appointment?');">
+                        <button type="submit" class="btn btn-outline-danger">Cancel Appointment</button>
+                    </form>
+                }
             }
-        </dd>
+        </div>
     }
-</dl>
-
-@if (!isStaffOrAdmin && status.IsActive() && !Model.CanModify)
-{
-    <div class="alert alert-light border mt-3" role="alert">
-        Online cancellation and rescheduling close @Model.PatientModifyCutoffHours hours before the appointment. Please contact the clinic for changes.
-    </div>
-}
-
-<div class="mt-3 form-actions">
-    @if (status == AppointmentStatus.Pending && isStaffOrAdmin)
-    {
-        <form method="post" asp-page-handler="Confirm" asp-route-id="@Model.Appointment.Id" class="d-md-inline">
-            <button type="submit" class="btn btn-success">Confirm Booking</button>
-        </form>
-    }
-
-    @if (status.IsActive())
-    {
-        if (isStaffOrAdmin)
-        {
-            <a asp-page="./Edit" asp-route-id="@Model.Appointment.Id" class="btn btn-primary">Edit</a>
-        }
-        if (Model.CanModify)
-        {
-            <a asp-page="./Reschedule" asp-route-id="@Model.Appointment.Id" class="btn btn-outline-info">Reschedule</a>
-        }
-        if (isStaffOrAdmin && status == AppointmentStatus.Confirmed)
-        {
-            <form method="post" asp-page-handler="Complete" asp-route-id="@Model.Appointment.Id" class="d-md-inline">
-                <button type="submit" class="btn btn-success">Mark Completed</button>
-            </form>
-            <form method="post" asp-page-handler="MarkNoShow" asp-route-id="@Model.Appointment.Id" class="d-md-inline"
-                  onsubmit="return confirm('Mark this appointment as No-Show?');">
-                <button type="submit" class="btn btn-outline-warning text-dark">Mark No-Show</button>
-            </form>
-        }
-        if (Model.CanModify)
-        {
-            <form method="post" asp-page-handler="Cancel" asp-route-id="@Model.Appointment.Id" class="d-md-inline"
-                  onsubmit="return confirm('Cancel this appointment?');">
-                <button type="submit" class="btn btn-outline-danger">Cancel Appointment</button>
-            </form>
-        }
-    }
-    <a asp-page="./Index" class="btn btn-secondary">Back to List</a>
 </div>
 
 @if (status == AppointmentStatus.Pending && isStaffOrAdmin)
 {
-    <div class="card border-danger mt-4">
-        <div class="card-header text-danger fw-semibold">Decline Pending Request</div>
-        <div class="card-body">
-            <form method="post" asp-page-handler="Decline" asp-route-id="@Model.Appointment.Id" class="row g-2 align-items-end">
-                <div class="col-12 col-md-9">
-                    <label asp-for="DeclineReason" class="form-label">Reason for declining (sent to patient)</label>
-                    <input asp-for="DeclineReason" class="form-control" required maxlength="500"
-                           placeholder="e.g., Doctor unavailable for this procedure, please select another slot" />
-                </div>
-                <div class="col-12 col-md-3">
-                    <button type="submit" class="btn btn-danger w-100"
-                            onclick="return confirm('Decline this booking request and release the time slot?');">
-                        Decline Request
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
+    <section class="cb-danger-card" aria-labelledby="decline-heading">
+        <h2 id="decline-heading" class="cb-danger-card-title">Decline Pending Request</h2>
+        <form method="post" asp-page-handler="Decline" asp-route-id="@Model.Appointment.Id" class="row g-3 align-items-end">
+            <div class="col-12 col-md-9">
+                <label asp-for="DeclineReason" class="form-label">Reason for declining (sent to patient)</label>
+                <input asp-for="DeclineReason" class="form-control" required maxlength="500"
+                       placeholder="e.g., Doctor unavailable for this procedure, please select another slot" />
+            </div>
+            <div class="col-12 col-md-3">
+                <button type="submit" class="btn btn-danger w-100"
+                        onclick="return confirm('Decline this booking request and release the time slot?');">
+                    Decline Request
+                </button>
+            </div>
+        </form>
+    </section>
 }
 
-<div class="card mt-4">
-    <div class="card-header fw-semibold">Status History</div>
-    <div class="card-body">
-        @if (Model.Appointment.StatusHistory.Count == 0)
-        {
-            <p class="text-muted mb-0">No status history recorded for this appointment.</p>
-        }
-        else
-        {
-            <div class="table-responsive">
-                <table class="table table-sm table-striped align-middle mb-0 responsive-cards">
-                    <thead>
-                        <tr>
-                            <th>When (@Model.ClinicTimeZoneId)</th>
-                            <th>Action</th>
-                            <th>Status</th>
-                            <th>By</th>
-                            <th>Notes</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var entry in Model.Appointment.StatusHistory.OrderBy(h => h.ChangedAtUtc))
-                        {
-                            <tr>
-                                <td data-label="When" class="text-nowrap">
-                                    @Model.ToClinicTime(entry.ChangedAtUtc).ToString("yyyy-MM-dd HH:mm")
-                                </td>
-                                <td data-label="Action" class="fw-semibold">@entry.Action</td>
-                                <td data-label="Status">
-                                    @if (entry.FromStatus.HasValue)
-                                    {
-                                        <span class="text-muted small">@entry.FromStatus.Value.ToDisplayName() &rarr;</span>
-                                    }
-                                    <span class="badge @entry.ToStatus.ToBadgeClass()">@entry.ToStatus.ToDisplayName()</span>
-                                </td>
-                                <td data-label="By">@entry.ChangedBy</td>
-                                <td data-label="Notes">@(string.IsNullOrWhiteSpace(entry.Notes) ? "—" : entry.Notes)</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        }
+<section class="cb-detail-card" aria-labelledby="status-history-heading">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <h2 id="status-history-heading" class="cb-section-title">Status History</h2>
+        <span class="cb-tz-pill">@Model.ClinicTimeZoneId</span>
     </div>
-</div>
+
+    @if (Model.Appointment.StatusHistory.Count == 0)
+    {
+        <p class="text-muted mb-0">No status history recorded for this appointment.</p>
+    }
+    else
+    {
+        <ol class="cb-timeline">
+            @foreach (var entry in Model.Appointment.StatusHistory.OrderBy(h => h.ChangedAtUtc))
+            {
+                <li class="cb-timeline-item">
+                    <span class="cb-timeline-marker" aria-hidden="true"></span>
+                    <div class="cb-timeline-head">
+                        <span class="cb-timeline-action">@entry.Action</span>
+                        @if (entry.FromStatus.HasValue)
+                        {
+                            <span class="text-muted small">@entry.FromStatus.Value.ToDisplayName() &rarr;</span>
+                        }
+                        <partial name="_AppointmentStatusBadge" model="entry.ToStatus" />
+                    </div>
+                    <div class="cb-timeline-meta">
+                        @Model.ToClinicTime(entry.ChangedAtUtc).ToString("yyyy-MM-dd HH:mm") &middot; By @entry.ChangedBy
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(entry.Notes))
+                    {
+                        <div class="cb-timeline-notes">@entry.Notes</div>
+                    }
+                </li>
+            }
+        </ol>
+    }
+</section>

@@ -13,38 +13,44 @@
         : "Signed-in user";
 }
 
-<div class="row justify-content-center mt-4">
-    <div class="col-md-7 col-lg-6">
-        <div class="card border-danger">
-            <div class="card-body p-4">
-                <h1 class="h4 text-danger mb-2">Access Denied</h1>
-                <p class="mb-2">
-                    Your account does not have permission to open this page.
-                </p>
-                @if (showReturnUrl)
-                {
-                    <p class="text-muted small mb-2">Requested page: <code>@returnUrl</code></p>
-                }
-                @if (isAuthenticated)
-                {
-                    <p class="text-muted small mb-3">
-                        Signed in as <strong>@User.Identity?.Name</strong> (@currentRole).
-                        If you need different access, sign out and use an authorized account or contact clinic staff.
-                    </p>
-                    <div class="form-actions">
-                        <a asp-page="/Index" class="btn btn-primary">Go to My Dashboard</a>
-                        <form method="post" asp-page="/Account/Logout" class="d-md-inline">
-                            <button type="submit" class="btn btn-outline-secondary">Sign Out &amp; Switch Account</button>
-                        </form>
-                    </div>
-                }
-                else
-                {
-                    <div class="form-actions mt-3">
-                        <a asp-page="/Account/Login" class="btn btn-primary">Sign In</a>
-                    </div>
-                }
-            </div>
+<section class="cb-state-shell" aria-labelledby="access-denied-heading">
+    <div class="cb-state-card cb-state-card-danger">
+        <div class="cb-state-badge cb-status-badge cb-status-noshow">
+            <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="8" cy="8" r="6" />
+                <path d="m5.5 5.5 5 5" />
+            </svg>
+            <span>Restricted Page</span>
         </div>
+
+        <h1 id="access-denied-heading" class="cb-state-title">Access Denied</h1>
+        <p class="cb-state-copy">
+            Your account does not have permission to open this page.
+        </p>
+
+        @if (showReturnUrl)
+        {
+            <p class="cb-state-meta">Requested page: <code>@returnUrl</code></p>
+        }
+
+        @if (isAuthenticated)
+        {
+            <p class="cb-state-meta">
+                Signed in as <strong>@User.Identity?.Name</strong> (@currentRole).
+                If you need different access, sign out and switch accounts or contact clinic staff.
+            </p>
+            <div class="cb-form-actions">
+                <a asp-page="/Index" class="btn btn-primary">Go to My Dashboard</a>
+                <form method="post" asp-page="/Account/Logout" class="d-md-inline">
+                    <button type="submit" class="btn btn-outline-secondary">Sign Out &amp; Switch Account</button>
+                </form>
+            </div>
+        }
+        else
+        {
+            <div class="cb-form-actions">
+                <a asp-page="/Account/Login" class="btn btn-primary">Sign In</a>
+            </div>
+        }
     </div>
-</div>
+</section>

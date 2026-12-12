@@ -1,0 +1,43 @@
+@using ClinicBooking.Models
+@model AppointmentStatus
+@{
+    var cssClass = Model.ToBadgeClass();
+    var label = Model.ToDisplayName();
+}
+<span class="@cssClass">
+    @switch (Model)
+    {
+        case AppointmentStatus.Pending:
+            <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="8" cy="8" r="6" />
+                <path d="M8 4.75V8l2.25 1.25" />
+            </svg>
+            break;
+        case AppointmentStatus.Confirmed:
+            <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="8" cy="8" r="6" />
+                <path d="M5.5 8.2 7.2 9.9 10.7 6.3" />
+            </svg>
+            break;
+        case AppointmentStatus.Completed:
+            <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2.5 8.5 5.7 11.7 13.5 3.9" />
+            </svg>
+            break;
+        case AppointmentStatus.Cancelled:
+            <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="8" cy="8" r="6" />
+                <path d="m5.75 5.75 4.5 4.5" />
+                <path d="m10.25 5.75-4.5 4.5" />
+            </svg>
+            break;
+        case AppointmentStatus.NoShow:
+            <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="8" cy="8" r="6" />
+                <path d="M8 5.2v3.3" />
+                <path d="M8 11h.01" />
+            </svg>
+            break;
+    }
+    <span>@label</span>
+</span>

@@ -4,9 +4,24 @@
     ViewData["Title"] = "My Profile";
 }
 
-<div class="alert alert-warning mt-3" role="alert">
-    Your login account is not yet linked to a clinic patient profile. Please contact clinic staff for assistance.
-</div>
-<div class="form-actions">
-    <a asp-page="/Index" class="btn btn-secondary">Back to Dashboard</a>
-</div>
+<section class="cb-state-shell" aria-labelledby="profile-unlinked-heading">
+    <div class="cb-state-card cb-state-card-warning">
+        <div class="cb-state-badge cb-status-badge cb-status-pending">
+            <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="8" cy="8" r="6" />
+                <path d="M8 5.2v3.3" />
+                <path d="M8 11h.01" />
+            </svg>
+            <span>Account Setup Needed</span>
+        </div>
+
+        <h1 id="profile-unlinked-heading" class="cb-state-title">Patient profile not linked</h1>
+        <p class="cb-state-copy">
+            Your login account is not yet linked to a clinic patient profile. Please contact clinic staff so they can link your record.
+        </p>
+
+        <div class="cb-form-actions">
+            <a asp-page="/Index" class="btn btn-primary">Back to Dashboard</a>
+        </div>
+    </div>
+</section>

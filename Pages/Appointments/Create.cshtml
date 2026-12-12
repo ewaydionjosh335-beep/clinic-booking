@@ -5,206 +5,310 @@
     ViewData["Title"] = "Book Appointment";
 }
 
-<h1>Book Appointment</h1>
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">Book Appointment</h1>
+        <p class="cb-page-subtitle">
+            @(Model.IsStaffOrAdmin
+                ? $"Schedule an appointment within clinic hours ({ClinicClock.TimeZoneId})."
+                : "Choose your service, doctor, date, and an open time slot.")
+        </p>
+    </div>
+    <div class="page-actions">
+        <a asp-page="./Index" class="btn btn-outline-secondary">Back to Appointments</a>
+    </div>
+</div>
 
 @if (Model.IsStaffOrAdmin)
 {
     <div class="row">
-        <div class="col-md-6">
-            <form method="post">
-                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+        <div class="col-lg-8 col-xl-7">
+            <div class="cb-form-card">
+                <form method="post">
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger mb-4" role="alert"></div>
 
-                @if (Model.ShowAvailability)
-                {
-                    <div class="alert alert-info mb-3">
-                        <strong>Available windows for @Model.SelectedDoctorName on @Model.SelectedDate.ToString("yyyy-MM-dd"):</strong>
-                        @if (Model.AvailableSlots.Count == 0)
-                        {
-                            <div class="mt-1">No available slots remaining on this date.</div>
-                        }
-                        else
-                        {
-                            <ul class="mb-0 mt-1">
-                                @foreach (var slot in Model.AvailableSlots)
-                                {
-                                    <li>@slot.Start.ToString("HH:mm") – @slot.End.ToString("HH:mm")</li>
-                                }
-                            </ul>
-                        }
+                    @if (Model.ShowAvailability)
+                    {
+                        <div class="alert alert-info mb-4">
+                            <strong>Available windows for @Model.SelectedDoctorName on @Model.SelectedDate.ToString("yyyy-MM-dd"):</strong>
+                            @if (Model.AvailableSlots.Count == 0)
+                            {
+                                <div class="mt-1">No available slots remaining on this date.</div>
+                            }
+                            else
+                            {
+                                <ul class="cb-available-pill-list">
+                                    @foreach (var slot in Model.AvailableSlots)
+                                    {
+                                        <li>@slot.Start.ToString("HH:mm") – @slot.End.ToString("HH:mm")</li>
+                                    }
+                                </ul>
+                            }
+                        </div>
+                    }
+
+                    <div class="mb-3">
+                        <label asp-for="Appointment.PatientId" class="form-label">Patient</label>
+                        <select asp-for="Appointment.PatientId" asp-items="Model.PatientOptions" class="form-select">
+                            <option value="">-- Select Patient --</option>
+                        </select>
+                        <span asp-validation-for="Appointment.PatientId" class="text-danger"></span>
                     </div>
-                }
 
-                <div class="mb-3">
-                    <label asp-for="Appointment.PatientId" class="form-label">Patient</label>
-                    <select asp-for="Appointment.PatientId" asp-items="Model.PatientOptions" class="form-select">
-                        <option value="">-- Select Patient --</option>
-                    </select>
-                    <span asp-validation-for="Appointment.PatientId" class="text-danger"></span>
-                </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-12 col-sm-6">
+                            <label asp-for="Appointment.ClinicServiceId" class="form-label">Service (optional)</label>
+                            <select asp-for="Appointment.ClinicServiceId" class="form-select">
+                                <option value="">-- Custom duration --</option>
+                                @foreach (var svc in Model.ActiveServices)
+                                {
+                                    <option value="@svc.Id" data-duration="@svc.DurationMinutes"
+                                            selected="@(Model.Appointment.ClinicServiceId == svc.Id)">
+                                        @svc.Name (@svc.DurationMinutes min)
+                                    </option>
+                                }
+                            </select>
+                        </div>
 
-                <div class="mb-3">
-                    <label asp-for="Appointment.ClinicServiceId" class="form-label">Service (optional)</label>
-                    <select asp-for="Appointment.ClinicServiceId" class="form-select">
-                        <option value="">-- Custom duration --</option>
-                        @foreach (var svc in Model.ActiveServices)
-                        {
-                            <option value="@svc.Id" data-duration="@svc.DurationMinutes"
-                                    selected="@(Model.Appointment.ClinicServiceId == svc.Id)">
-                                @svc.Name (@svc.DurationMinutes min)
-                            </option>
-                        }
-                    </select>
-                </div>
+                        <div class="col-12 col-sm-6">
+                            <label asp-for="Appointment.DoctorId" class="form-label">Doctor (active only)</label>
+                            <select asp-for="Appointment.DoctorId" asp-items="Model.DoctorOptions" class="form-select">
+                                <option value="">-- Select Doctor --</option>
+                            </select>
+                            <span asp-validation-for="Appointment.DoctorId" class="text-danger"></span>
+                        </div>
+                    </div>
 
-                <div class="mb-3">
-                    <label asp-for="Appointment.DoctorId" class="form-label">Doctor (active only)</label>
-                    <select asp-for="Appointment.DoctorId" asp-items="Model.DoctorOptions" class="form-select">
-                        <option value="">-- Select Doctor --</option>
-                    </select>
-                    <span asp-validation-for="Appointment.DoctorId" class="text-danger"></span>
-                </div>
+                    <div class="row g-3 mb-2">
+                        <div class="col-12 col-sm-6">
+                            <label asp-for="Appointment.StartTime" class="form-label">Start Time</label>
+                            <input asp-for="Appointment.StartTime" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control"
+                                   data-val-futuretime="Appointment start time must be in the future."
+                                   data-val-clinichours="Appointments must be within clinic hours: Monday to Saturday, 8:00 AM to 5:00 PM."
+                                   data-val-clinichours-other="#Appointment_EndTime" />
+                            <span asp-validation-for="Appointment.StartTime" class="text-danger"></span>
+                        </div>
 
-                <div class="mb-3">
-                    <label asp-for="Appointment.StartTime" class="form-label">Start Time</label>
-                    <input asp-for="Appointment.StartTime" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control"
-                           data-val-futuretime="Appointment start time must be in the future."
-                           data-val-clinichours="Appointments must be within clinic hours: Monday to Saturday, 8:00 AM to 5:00 PM."
-                           data-val-clinichours-other="#Appointment_EndTime" />
-                    <span asp-validation-for="Appointment.StartTime" class="text-danger"></span>
-                    <div class="form-text">Clinic hours: Monday to Saturday, 8:00 AM – 5:00 PM (@ClinicClock.TimeZoneId). Duration: 15 – 120 minutes.</div>
-                </div>
+                        <div class="col-12 col-sm-6">
+                            <label asp-for="Appointment.EndTime" class="form-label">End Time</label>
+                            <input asp-for="Appointment.EndTime" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control"
+                                   data-val-afterstart="End time must be after start time."
+                                   data-val-afterstart-other="#Appointment_StartTime"
+                                   data-val-duration="Appointment duration must be between 15 and 120 minutes."
+                                   data-val-duration-other="#Appointment_StartTime"
+                                   data-val-clinichours="Appointments must be within clinic hours: Monday to Saturday, 8:00 AM to 5:00 PM."
+                                   data-val-clinichours-other="#Appointment_StartTime" />
+                            <span asp-validation-for="Appointment.EndTime" class="text-danger"></span>
+                        </div>
+                    </div>
+                    <div class="form-text mb-3">Clinic hours: Monday to Saturday, 8:00 AM – 5:00 PM (@ClinicClock.TimeZoneId). Duration: 15 – 120 minutes.</div>
 
-                <div class="mb-3">
-                    <label asp-for="Appointment.EndTime" class="form-label">End Time</label>
-                    <input asp-for="Appointment.EndTime" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control"
-                           data-val-afterstart="End time must be after start time."
-                           data-val-afterstart-other="#Appointment_StartTime"
-                           data-val-duration="Appointment duration must be between 15 and 120 minutes."
-                           data-val-duration-other="#Appointment_StartTime"
-                           data-val-clinichours="Appointments must be within clinic hours: Monday to Saturday, 8:00 AM to 5:00 PM."
-                           data-val-clinichours-other="#Appointment_StartTime" />
-                    <span asp-validation-for="Appointment.EndTime" class="text-danger"></span>
-                </div>
+                    <div class="mb-3">
+                        <label asp-for="Appointment.Reason" class="form-label">Reason</label>
+                        <textarea asp-for="Appointment.Reason" class="form-control" rows="3"></textarea>
+                        <span asp-validation-for="Appointment.Reason" class="text-danger"></span>
+                    </div>
 
-                <div class="mb-3">
-                    <label asp-for="Appointment.Reason" class="form-label">Reason</label>
-                    <textarea asp-for="Appointment.Reason" class="form-control" rows="3"></textarea>
-                    <span asp-validation-for="Appointment.Reason" class="text-danger"></span>
-                </div>
-
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary">Book</button>
-                    <a asp-page="./Index" class="btn btn-secondary">Cancel</a>
-                </div>
-            </form>
+                    <div class="cb-form-actions">
+                        <button type="submit" class="btn btn-primary">Book Appointment</button>
+                        <a asp-page="./Index" class="btn btn-outline-secondary">Cancel</a>
+                    </div>
+                </form>
+            </div>
         </div>
     </div>
 }
 else
 {
-    <div class="row">
-        <div class="col-lg-8">
-            @if (Model.ActiveServices.Count == 0)
-            {
-                <div class="alert alert-warning">
-                    No active clinic services are currently available for online booking. Please contact the clinic.
-                </div>
-            }
-            else
-            {
-                <form method="post" id="patientBookingForm"
-                      data-slots-url="@Url.Page("./Create", "Slots")">
-                    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+    @if (Model.ActiveServices.Count == 0)
+    {
+        <div class="cb-empty-state">
+            <h2 class="cb-empty-title">Online booking unavailable</h2>
+            <p class="cb-empty-copy">No active clinic services are currently available for online booking. Please contact the clinic for assistance.</p>
+            <div class="form-actions justify-content-md-center">
+                <a asp-page="/Index" class="btn btn-outline-secondary">Back to Dashboard</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <ol class="cb-stepper" id="bookingStepper" aria-label="Booking progress">
+            <li class="cb-step is-active" data-step="1">
+                <span class="cb-step-num" aria-hidden="true">1</span>
+                <span>Service</span>
+            </li>
+            <li class="cb-step" data-step="2">
+                <span class="cb-step-num" aria-hidden="true">2</span>
+                <span>Doctor</span>
+            </li>
+            <li class="cb-step" data-step="3">
+                <span class="cb-step-num" aria-hidden="true">3</span>
+                <span>Date</span>
+            </li>
+            <li class="cb-step" data-step="4">
+                <span class="cb-step-num" aria-hidden="true">4</span>
+                <span>Time</span>
+            </li>
+            <li class="cb-step" data-step="5">
+                <span class="cb-step-num" aria-hidden="true">5</span>
+                <span>Details</span>
+            </li>
+        </ol>
 
-                    <div class="mb-3">
-                        <label class="form-label">Patient</label>
-                        <input type="text" class="form-control" value="@Model.CurrentPatientName" readonly />
-                    </div>
+        <div class="row g-4 align-items-start">
+            <div class="col-lg-8">
+                <div class="cb-form-card">
+                    <form method="post" id="patientBookingForm"
+                          data-slots-url="@Url.Page("./Create", "Slots")">
+                        <div asp-validation-summary="ModelOnly" class="alert alert-danger mb-4" role="alert"></div>
 
-                    <div class="row g-3 mb-3">
-                        <div class="col-12 col-md-4">
-                            <label asp-for="PatientBooking.ServiceId" class="form-label">1. Service</label>
+                        <div class="cb-booking-step">
+                            <div class="cb-booking-step-head">
+                                <h2 class="cb-booking-step-title">
+                                    <span class="cb-step-tag" aria-hidden="true">1</span>
+                                    Choose a service
+                                </h2>
+                            </div>
+                            <label asp-for="PatientBooking.ServiceId" class="form-label">Clinic Service</label>
                             <select asp-for="PatientBooking.ServiceId" asp-items="Model.ServiceOptions" class="form-select">
                                 <option value="">-- Select Service --</option>
                             </select>
                             <span asp-validation-for="PatientBooking.ServiceId" class="text-danger small"></span>
                         </div>
 
-                        <div class="col-12 col-md-5">
-                            <label asp-for="PatientBooking.DoctorId" class="form-label">2. Doctor</label>
+                        <div class="cb-booking-step">
+                            <div class="cb-booking-step-head">
+                                <h2 class="cb-booking-step-title">
+                                    <span class="cb-step-tag" aria-hidden="true">2</span>
+                                    Choose a doctor
+                                </h2>
+                            </div>
+                            <label asp-for="PatientBooking.DoctorId" class="form-label">Doctor</label>
                             <select asp-for="PatientBooking.DoctorId" asp-items="Model.DoctorOptions" class="form-select">
                                 <option value="">-- Select Doctor --</option>
                             </select>
                             <span asp-validation-for="PatientBooking.DoctorId" class="text-danger small"></span>
                         </div>
 
-                        <div class="col-12 col-md-3">
-                            <label asp-for="PatientBooking.Date" class="form-label">3. Date</label>
-                            <input asp-for="PatientBooking.Date" asp-format="{0:yyyy-MM-dd}" type="date"
-                                   min="@Model.MinBookingDate.ToString("yyyy-MM-dd")"
-                                   max="@Model.MaxBookingDate.ToString("yyyy-MM-dd")"
-                                   class="form-control" />
-                            <span asp-validation-for="PatientBooking.Date" class="text-danger small"></span>
+                        <div class="cb-booking-step">
+                            <div class="cb-booking-step-head">
+                                <h2 class="cb-booking-step-title">
+                                    <span class="cb-step-tag" aria-hidden="true">3</span>
+                                    Choose a date
+                                </h2>
+                            </div>
+                            <div class="col-12 col-sm-7 col-md-6 px-0">
+                                <label asp-for="PatientBooking.Date" class="form-label">Preferred Date</label>
+                                <input asp-for="PatientBooking.Date" asp-format="{0:yyyy-MM-dd}" type="date"
+                                       min="@Model.MinBookingDate.ToString("yyyy-MM-dd")"
+                                       max="@Model.MaxBookingDate.ToString("yyyy-MM-dd")"
+                                       class="form-control" />
+                                <span asp-validation-for="PatientBooking.Date" class="text-danger small"></span>
+                            </div>
+                            <div class="form-text mt-2">
+                                Book up to @Model.BookingWindowDays days in advance with at least @Model.NoticeLabel' notice (@ClinicClock.TimeZoneId).
+                            </div>
                         </div>
-                    </div>
 
-                    <div class="form-text mb-3">
-                        Book up to @Model.BookingWindowDays days in advance with at least @Model.NoticeLabel' notice (@ClinicClock.TimeZoneId).
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label">4. Available Time Slot</label>
-                        <div id="slotPickerContainer">
-                            @if (Model.PatientSlotsResult is null)
-                            {
-                                <div class="alert alert-light border mb-0">
-                                    Select a service, doctor, and date above to view available time slots.
-                                </div>
-                            }
-                            else if (!Model.PatientSlotsResult.IsAvailable || Model.PatientSlotsResult.Slots.Count == 0)
-                            {
-                                <div class="alert alert-warning mb-0">
-                                    @(Model.PatientSlotsResult.Message ?? "No available slots for the selected date.")
-                                </div>
-                            }
-                            else
-                            {
-                                <div class="slot-grid" role="radiogroup" aria-label="Available time slots">
-                                    @for (var i = 0; i < Model.PatientSlotsResult.Slots.Count; i++)
-                                    {
-                                        var slot = Model.PatientSlotsResult.Slots[i];
-                                        var slotValue = slot.Start.ToString("yyyy-MM-ddTHH:mm");
-                                        var slotId = $"slot_{i}";
-                                        var isSelected = string.Equals(Model.PatientBooking.SlotStart, slotValue, StringComparison.Ordinal);
-                                        <div>
-                                            <input type="radio" class="btn-check" name="PatientBooking.SlotStart"
-                                                   id="@slotId" value="@slotValue" checked="@isSelected" autocomplete="off" />
-                                            <label class="btn btn-outline-primary w-100" for="@slotId">
-                                                @slot.Start.ToString("HH:mm") &ndash; @slot.End.ToString("HH:mm")
-                                            </label>
-                                        </div>
-                                    }
-                                </div>
-                            }
+                        <div class="cb-booking-step">
+                            <div class="cb-booking-step-head">
+                                <h2 class="cb-booking-step-title">
+                                    <span class="cb-step-tag" aria-hidden="true">4</span>
+                                    Select a time slot
+                                </h2>
+                                <span id="slotCountPill" class="cb-section-count @(Model.PatientSlotsResult?.Slots.Count > 0 ? "" : "d-none")">
+                                    @(Model.PatientSlotsResult?.Slots.Count ?? 0)
+                                </span>
+                            </div>
+                            <div id="slotPickerContainer" aria-live="polite">
+                                @if (Model.PatientSlotsResult is null)
+                                {
+                                    <div class="alert alert-light mb-0">
+                                        Select a service, doctor, and date above to view available time slots.
+                                    </div>
+                                }
+                                else if (!Model.PatientSlotsResult.IsAvailable || Model.PatientSlotsResult.Slots.Count == 0)
+                                {
+                                    <div class="alert alert-warning mb-0">
+                                        @(Model.PatientSlotsResult.Message ?? "No available slots for the selected date.")
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="slot-grid" role="radiogroup" aria-label="Available time slots">
+                                        @for (var i = 0; i < Model.PatientSlotsResult.Slots.Count; i++)
+                                        {
+                                            var slot = Model.PatientSlotsResult.Slots[i];
+                                            var slotValue = slot.Start.ToString("yyyy-MM-ddTHH:mm");
+                                            var slotId = $"slot_{i}";
+                                            var isSelected = string.Equals(Model.PatientBooking.SlotStart, slotValue, StringComparison.Ordinal);
+                                            <div>
+                                                <input type="radio" class="btn-check" name="PatientBooking.SlotStart"
+                                                       id="@slotId" value="@slotValue" checked="@isSelected" autocomplete="off" />
+                                                <label class="btn btn-outline-primary w-100" for="@slotId">
+                                                    @slot.Start.ToString("HH:mm") &ndash; @slot.End.ToString("HH:mm")
+                                                </label>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                            <span asp-validation-for="PatientBooking.SlotStart" class="text-danger small"></span>
                         </div>
-                        <span asp-validation-for="PatientBooking.SlotStart" class="text-danger small"></span>
-                    </div>
 
-                    <div class="mb-3">
-                        <label asp-for="PatientBooking.Reason" class="form-label">5. Reason for Visit</label>
-                        <textarea asp-for="PatientBooking.Reason" class="form-control" rows="3"
-                                  placeholder="Briefly describe your symptoms or reason for visiting"></textarea>
-                        <span asp-validation-for="PatientBooking.Reason" class="text-danger small"></span>
-                    </div>
+                        <div class="cb-booking-step">
+                            <div class="cb-booking-step-head">
+                                <h2 class="cb-booking-step-title">
+                                    <span class="cb-step-tag" aria-hidden="true">5</span>
+                                    Reason for visit
+                                </h2>
+                            </div>
+                            <label asp-for="PatientBooking.Reason" class="form-label">Symptoms or visit notes</label>
+                            <textarea asp-for="PatientBooking.Reason" class="form-control" rows="3"
+                                      placeholder="Briefly describe your symptoms or reason for visiting"></textarea>
+                            <span asp-validation-for="PatientBooking.Reason" class="text-danger small"></span>
+                        </div>
 
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary" id="patientBookSubmit">Book Appointment</button>
-                        <a asp-page="./Index" class="btn btn-secondary">Cancel</a>
-                    </div>
-                </form>
-            }
+                        <div class="cb-form-actions">
+                            <button type="submit" class="btn btn-primary" id="patientBookSubmit">Book Appointment</button>
+                            <a asp-page="./Index" class="btn btn-outline-secondary">Cancel</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="col-lg-4">
+                <aside class="cb-summary-card" aria-label="Booking summary">
+                    <h2 class="cb-summary-title">Booking Summary</h2>
+                    <dl class="cb-summary-list">
+                        <div class="cb-summary-row">
+                            <dt>Patient</dt>
+                            <dd>@Model.CurrentPatientName</dd>
+                        </div>
+                        <div class="cb-summary-row">
+                            <dt>Service</dt>
+                            <dd id="summaryService" class="is-placeholder">Not selected</dd>
+                        </div>
+                        <div class="cb-summary-row">
+                            <dt>Doctor</dt>
+                            <dd id="summaryDoctor" class="is-placeholder">Not selected</dd>
+                        </div>
+                        <div class="cb-summary-row">
+                            <dt>Date</dt>
+                            <dd id="summaryDate" class="is-placeholder">Not selected</dd>
+                        </div>
+                        <div class="cb-summary-row">
+                            <dt>Time Slot</dt>
+                            <dd id="summarySlot" class="is-placeholder">Not selected</dd>
+                        </div>
+                    </dl>
+                    <p class="form-text mt-4 mb-0">
+                        New requests start as <strong>Pending</strong> until clinic staff confirm your appointment.
+                    </p>
+                </aside>
+            </div>
         </div>
-    </div>
+    }
 }
 
 @section Scripts {
@@ -247,19 +351,116 @@ else
                 var serviceSelect = document.getElementById("PatientBooking_ServiceId");
                 var doctorSelect = document.getElementById("PatientBooking_DoctorId");
                 var dateInput = document.getElementById("PatientBooking_Date");
+                var reasonInput = document.getElementById("PatientBooking_Reason");
                 var container = document.getElementById("slotPickerContainer");
+                var slotCountPill = document.getElementById("slotCountPill");
+                var stepper = document.getElementById("bookingStepper");
+                var summaryService = document.getElementById("summaryService");
+                var summaryDoctor = document.getElementById("summaryDoctor");
+                var summaryDate = document.getElementById("summaryDate");
+                var summarySlot = document.getElementById("summarySlot");
                 var initialSelected = "@Model.PatientBooking.SlotStart";
 
+                function selectedOptionText(selectEl) {
+                    if (!selectEl || !selectEl.value) return "";
+                    var opt = selectEl.options[selectEl.selectedIndex];
+                    return opt ? opt.text.trim() : "";
+                }
+
+                function selectedSlotLabel() {
+                    var checked = form.querySelector('input[name="PatientBooking.SlotStart"]:checked');
+                    if (!checked) return "";
+                    var lbl = form.querySelector('label[for="' + checked.id + '"]');
+                    return lbl ? lbl.textContent.trim() : checked.value;
+                }
+
+                function setSummaryValue(el, value) {
+                    if (!el) return;
+                    if (value) {
+                        el.textContent = value;
+                        el.classList.remove("is-placeholder");
+                    } else {
+                        el.textContent = "Not selected";
+                        el.classList.add("is-placeholder");
+                    }
+                }
+
+                function syncProgressAndSummary() {
+                    var hasService = Boolean(serviceSelect && serviceSelect.value);
+                    var hasDoctor = Boolean(doctorSelect && doctorSelect.value);
+                    var hasDate = Boolean(dateInput && dateInput.value);
+                    var slotText = selectedSlotLabel();
+                    var hasSlot = Boolean(slotText);
+                    var hasReason = Boolean(reasonInput && reasonInput.value.trim().length > 0);
+
+                    setSummaryValue(summaryService, selectedOptionText(serviceSelect));
+                    setSummaryValue(summaryDoctor, selectedOptionText(doctorSelect));
+                    setSummaryValue(summaryDate, hasDate ? dateInput.value : "");
+                    setSummaryValue(summarySlot, slotText);
+
+                    if (!stepper) return;
+                    var flags = [hasService, hasDoctor, hasDate, hasSlot, hasReason];
+                    var firstIncomplete = flags.indexOf(false);
+                    var activeIndex = firstIncomplete === -1 ? flags.length - 1 : firstIncomplete;
+
+                    stepper.querySelectorAll("[data-step]").forEach(function (stepEl, idx) {
+                        stepEl.classList.toggle("is-complete", flags[idx] && idx !== activeIndex);
+                        stepEl.classList.toggle("is-active", idx === activeIndex);
+                        if (idx === activeIndex) {
+                            stepEl.setAttribute("aria-current", "step");
+                        } else {
+                            stepEl.removeAttribute("aria-current");
+                        }
+                    });
+                }
+
+                function setSlotCount(count) {
+                    if (!slotCountPill) return;
+                    if (count > 0) {
+                        slotCountPill.textContent = String(count);
+                        slotCountPill.classList.remove("d-none");
+                    } else {
+                        slotCountPill.classList.add("d-none");
+                    }
+                }
+
                 function renderMessage(cls, text) {
+                    setSlotCount(0);
                     container.innerHTML = "";
                     var div = document.createElement("div");
                     div.className = "alert " + cls + " mb-0";
                     div.textContent = text;
                     container.appendChild(div);
+                    syncProgressAndSummary();
+                }
+
+                function renderLoading() {
+                    setSlotCount(0);
+                    container.innerHTML = "";
+                    var wrap = document.createElement("div");
+                    wrap.setAttribute("role", "status");
+                    wrap.className = "cb-slot-loading";
+
+                    var text = document.createElement("div");
+                    text.className = "cb-slot-loading-label";
+                    text.textContent = "Checking available time slots...";
+                    wrap.appendChild(text);
+
+                    var grid = document.createElement("div");
+                    grid.className = "slot-grid";
+                    grid.setAttribute("aria-hidden", "true");
+                    for (var i = 0; i < 6; i++) {
+                        var bar = document.createElement("div");
+                        bar.className = "cb-slot-skeleton";
+                        grid.appendChild(bar);
+                    }
+                    wrap.appendChild(grid);
+                    container.appendChild(wrap);
                 }
 
                 function renderSlots(slots, selectedVal) {
                     container.innerHTML = "";
+                    setSlotCount(slots.length);
                     var grid = document.createElement("div");
                     grid.className = "slot-grid";
                     grid.setAttribute("role", "radiogroup");
@@ -278,6 +479,7 @@ else
                         if (selectedVal && slot.value === selectedVal) {
                             input.checked = true;
                         }
+                        input.addEventListener("change", syncProgressAndSummary);
 
                         var label = document.createElement("label");
                         label.className = "btn btn-outline-primary w-100";
@@ -290,6 +492,7 @@ else
                     });
 
                     container.appendChild(grid);
+                    syncProgressAndSummary();
                 }
 
                 var activeRequest = 0;
@@ -298,13 +501,15 @@ else
                     var doctorId = doctorSelect.value;
                     var date = dateInput.value;
 
+                    syncProgressAndSummary();
+
                     if (!serviceId || !doctorId || !date) {
-                        renderMessage("alert-light border", "Select a service, doctor, and date above to view available time slots.");
+                        renderMessage("alert-light", "Select a service, doctor, and date above to view available time slots.");
                         return;
                     }
 
                     var requestId = ++activeRequest;
-                    renderMessage("alert-light border", "Checking available time slots...");
+                    renderLoading();
 
                     var url = slotsUrl +
                         (slotsUrl.indexOf("?") >= 0 ? "&" : "?") +
@@ -331,9 +536,15 @@ else
                         });
                 }
 
+                container.addEventListener("change", syncProgressAndSummary);
                 serviceSelect.addEventListener("change", function () { loadSlots(false); });
                 doctorSelect.addEventListener("change", function () { loadSlots(false); });
                 dateInput.addEventListener("change", function () { loadSlots(false); });
+                if (reasonInput) {
+                    reasonInput.addEventListener("input", syncProgressAndSummary);
+                }
+
+                syncProgressAndSummary();
             })();
         </script>
     }

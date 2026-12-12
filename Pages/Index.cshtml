@@ -7,325 +7,529 @@
 
 @if (Model.IsStaffOrAdmin)
 {
+    var pendingCount = Model.PendingAppointments.Count;
+    var todayCount = Model.TodaysAppointments.Count;
+
     <div class="page-header mb-4">
         <div>
-            <h1 class="mb-1">@(Model.IsAdmin ? "Admin Dashboard" : "Staff Dashboard")</h1>
-            <p class="text-muted mb-0">@Model.Today.ToString("dddd, MMMM d, yyyy")</p>
+            <h1 class="mb-0">@(Model.IsAdmin ? "Admin Dashboard" : "Staff Dashboard")</h1>
+            <p class="cb-page-subtitle">@Model.Today.ToString("dddd, MMMM d, yyyy")</p>
         </div>
         <div class="page-actions">
-            <a asp-page="/Appointments/Create" class="btn btn-primary">Book Appointment</a>
+            <a asp-page="/Appointments/Create" class="btn btn-primary">
+                <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 5v14" />
+                    <path d="M5 12h14" />
+                </svg>
+                Book Appointment
+            </a>
             <a asp-page="/Patients/Create" class="btn btn-outline-secondary">Add Patient</a>
             @if (Model.IsAdmin)
             {
                 <a asp-page="/Doctors/Create" class="btn btn-outline-secondary">Add Doctor</a>
-                <a asp-page="/Staff/Index" class="btn btn-outline-secondary">Manage Staff</a>
             }
         </div>
     </div>
 
-    var colClass = Model.IsAdmin ? "col-sm-6 col-lg-3" : "col-md-4";
-    <div class="row g-3 mb-4">
-        <div class="@colClass">
-            <div class="card h-100">
-                <div class="card-body">
-                    <div class="text-muted small">Today's Appointments</div>
-                    <div class="display-6 fw-semibold">@Model.TodaysAppointments.Count</div>
-                    <a asp-page="/Appointments/Index" asp-route-Date="@Model.Today.ToString("yyyy-MM-dd")" class="small text-decoration-none">View schedule &rarr;</a>
+    @if (Model.IsAdmin)
+    {
+        <section class="mb-4" aria-label="Clinic overview">
+            <div class="row g-3">
+                <div class="col-6 col-lg-3">
+                    <div class="cb-stat-card @(pendingCount > 0 ? "cb-stat-card-attention" : "")">
+                        <div class="cb-stat-label">Pending Requests</div>
+                        <div class="cb-stat-value">@pendingCount</div>
+                        <a asp-page="/Appointments/Index" asp-route-Status="@AppointmentStatus.Pending" class="cb-link-action">
+                            Review queue
+                            <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M5 12h14" />
+                                <path d="m12 5 7 7-7 7" />
+                            </svg>
+                        </a>
+                    </div>
                 </div>
-            </div>
-        </div>
-        <div class="@colClass">
-            <div class="card h-100 @(Model.PendingAppointments.Count > 0 ? "border-warning" : "")">
-                <div class="card-body">
-                    <div class="text-muted small">Pending Requests</div>
-                    <div class="display-6 fw-semibold">@Model.PendingAppointments.Count</div>
-                    <a asp-page="/Appointments/Index" asp-route-Status="@AppointmentStatus.Pending" class="small text-decoration-none">Review requests &rarr;</a>
+                <div class="col-6 col-lg-3">
+                    <div class="cb-stat-card">
+                        <div class="cb-stat-label">Today's Schedule</div>
+                        <div class="cb-stat-value">@todayCount</div>
+                        <a asp-page="/Appointments/Index" asp-route-Date="@Model.Today.ToString("yyyy-MM-dd")" class="cb-link-action">
+                            View day
+                            <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M5 12h14" />
+                                <path d="m12 5 7 7-7 7" />
+                            </svg>
+                        </a>
+                    </div>
                 </div>
-            </div>
-        </div>
-        <div class="@colClass">
-            <div class="card h-100">
-                <div class="card-body">
-                    <div class="text-muted small">Active Doctors</div>
-                    <div class="display-6 fw-semibold">@Model.ActiveDoctorCount</div>
-                    <a asp-page="/Doctors/Index" class="small text-decoration-none">@(Model.IsAdmin ? "Manage doctors" : "View doctors") &rarr;</a>
+                <div class="col-6 col-lg-3">
+                    <div class="cb-stat-card">
+                        <div class="cb-stat-label">Active Doctors</div>
+                        <div class="cb-stat-value">@Model.ActiveDoctorCount</div>
+                        <a asp-page="/Doctors/Index" class="cb-link-action">
+                            Manage doctors
+                            <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M5 12h14" />
+                                <path d="m12 5 7 7-7 7" />
+                            </svg>
+                        </a>
+                    </div>
                 </div>
-            </div>
-        </div>
-        @if (Model.IsAdmin)
-        {
-            <div class="@colClass">
-                <div class="card h-100">
-                    <div class="card-body">
-                        <div class="text-muted small">Registered Patients</div>
-                        <div class="display-6 fw-semibold">@Model.PatientCount</div>
-                        <a asp-page="/Patients/Index" class="small text-decoration-none">Manage patients (@Model.ActiveStaffCount staff) &rarr;</a>
+                <div class="col-6 col-lg-3">
+                    <div class="cb-stat-card">
+                        <div class="cb-stat-label">Patients &amp; Staff</div>
+                        <div class="cb-stat-value">@Model.PatientCount</div>
+                        <div class="cb-stat-links">
+                            <a asp-page="/Patients/Index" class="cb-link-action">Patients</a>
+                            <span class="cb-stat-sep" aria-hidden="true">&middot;</span>
+                            <a asp-page="/Staff/Index" class="cb-link-action">Staff (@Model.ActiveStaffCount)</a>
+                        </div>
                     </div>
                 </div>
             </div>
-        }
-    </div>
-
-    @if (Model.PendingAppointments.Count > 0)
-    {
-        <div class="page-header mb-2">
-            <h2 class="h4 mb-0">Pending Booking Requests</h2>
-        </div>
-        <div class="table-responsive mb-4">
-            <table class="table table-striped align-middle responsive-cards">
-                <thead>
-                    <tr>
-                        <th>Reference</th>
-                        <th>Date &amp; Time</th>
-                        <th>Patient</th>
-                        <th>Doctor</th>
-                        <th>Service</th>
-                        <th class="text-end">Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var appt in Model.PendingAppointments)
-                    {
-                        <tr>
-                            <td data-label="Reference" class="text-nowrap"><code>@appt.BookingReference</code></td>
-                            <td data-label="Date &amp; Time" class="text-nowrap">
-                                @appt.StartTime.ToString("yyyy-MM-dd HH:mm") – @appt.EndTime.ToString("HH:mm")
-                            </td>
-                            <td data-label="Patient">@appt.Patient?.FirstName @appt.Patient?.LastName</td>
-                            <td data-label="Doctor">@appt.Doctor?.FullName</td>
-                            <td data-label="Service">@(appt.ClinicService?.Name ?? "—")</td>
-                            <td class="text-end text-lg-nowrap actions-cell">
-                                <form method="post" asp-page-handler="Confirm" asp-route-id="@appt.Id" class="d-md-inline">
-                                    <button type="submit" class="btn btn-sm btn-success">Confirm</button>
-                                </form>
-                                <a asp-page="/Appointments/Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-danger">Review / Decline</a>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
+        </section>
     }
 
-    <div class="page-header mb-3">
-        <h2 class="h4 mb-0">Today's Schedule</h2>
-        <div class="page-actions">
-            <a asp-page="/Appointments/Index" class="btn btn-sm btn-outline-primary">All Appointments</a>
+    <section aria-labelledby="pending-requests-heading">
+        <div class="cb-section-header @(Model.IsAdmin ? "" : "cb-section-header-first")">
+            <div class="cb-section-title-group">
+                <h2 id="pending-requests-heading" class="cb-section-title">Pending Booking Requests</h2>
+                <span class="cb-section-count @(pendingCount > 0 ? "cb-section-count-warning" : "")">@pendingCount</span>
+            </div>
+            @if (pendingCount > 0)
+            {
+                <a asp-page="/Appointments/Index" asp-route-Status="@AppointmentStatus.Pending" class="cb-link-action">
+                    View all pending
+                    <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M5 12h14" />
+                        <path d="m12 5 7 7-7 7" />
+                    </svg>
+                </a>
+            }
         </div>
-    </div>
 
-    @if (Model.TodaysAppointments.Count == 0)
-    {
-        <div class="card">
-            <div class="card-body text-center py-5">
-                <p class="text-muted mb-3">No appointments scheduled for today.</p>
-                <div class="form-actions justify-content-md-center">
-                    <a asp-page="/Appointments/Create" class="btn btn-primary">Book an Appointment</a>
+        @if (pendingCount == 0)
+        {
+            <div class="cb-empty-inline">
+                All caught up. No pending booking requests are waiting for confirmation.
+            </div>
+        }
+        else
+        {
+            <div class="cb-table-card cb-table-card-attention">
+                <div class="table-responsive">
+                    <table class="table cb-table-clean align-middle responsive-cards">
+                        <thead>
+                            <tr>
+                                <th>Reference</th>
+                                <th>Date &amp; Time</th>
+                                <th>Patient</th>
+                                <th>Doctor</th>
+                                <th>Service</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var appt in Model.PendingAppointments)
+                            {
+                                <tr>
+                                    <td data-label="Reference" class="text-lg-nowrap"><code>@appt.BookingReference</code></td>
+                                    <td data-label="Date &amp; Time" class="text-lg-nowrap">
+                                        @appt.StartTime.ToString("yyyy-MM-dd HH:mm") – @appt.EndTime.ToString("HH:mm")
+                                    </td>
+                                    <td data-label="Patient">@appt.Patient?.FirstName @appt.Patient?.LastName</td>
+                                    <td data-label="Doctor">@appt.Doctor?.FullName</td>
+                                    <td data-label="Service">@(appt.ClinicService?.Name ?? "—")</td>
+                                    <td class="text-end text-lg-nowrap actions-cell">
+                                        <div class="cb-table-actions">
+                                            <form method="post" asp-page-handler="Confirm" asp-route-id="@appt.Id" class="d-md-inline">
+                                                <button type="submit" class="btn btn-sm btn-primary">Confirm</button>
+                                            </form>
+                                            <a asp-page="/Appointments/Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-danger">Review / Decline</a>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
                 </div>
             </div>
+        }
+    </section>
+
+    <section aria-labelledby="todays-schedule-heading">
+        <div class="cb-section-header">
+            <div class="cb-section-title-group">
+                <h2 id="todays-schedule-heading" class="cb-section-title">Today's Schedule</h2>
+                <span class="cb-section-count">@todayCount</span>
+            </div>
+            <a asp-page="/Appointments/Index" class="cb-link-action">
+                All appointments
+                <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M5 12h14" />
+                    <path d="m12 5 7 7-7 7" />
+                </svg>
+            </a>
         </div>
-    }
-    else
+
+        @if (todayCount == 0)
+        {
+            <div class="cb-empty-state">
+                <h3 class="cb-empty-title">No appointments scheduled for today</h3>
+                <p class="cb-empty-copy">Today's calendar is clear. Book a walk-in or view upcoming clinic appointments.</p>
+                <div class="form-actions justify-content-md-center">
+                    <a asp-page="/Appointments/Create" class="btn btn-primary">Book Appointment</a>
+                    <a asp-page="/Appointments/Index" class="btn btn-outline-secondary">All Appointments</a>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="cb-table-card">
+                <div class="table-responsive">
+                    <table class="table cb-table-clean align-middle responsive-cards">
+                        <thead>
+                            <tr>
+                                <th>Reference</th>
+                                <th>Time</th>
+                                <th>Patient</th>
+                                <th>Doctor</th>
+                                <th>Reason</th>
+                                <th>Status</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var appt in Model.TodaysAppointments)
+                            {
+                                <tr>
+                                    <td data-label="Reference" class="text-lg-nowrap"><code>@appt.BookingReference</code></td>
+                                    <td data-label="Time" class="text-lg-nowrap">@appt.StartTime.ToString("HH:mm") – @appt.EndTime.ToString("HH:mm")</td>
+                                    <td data-label="Patient">@appt.Patient?.FirstName @appt.Patient?.LastName</td>
+                                    <td data-label="Doctor">@appt.Doctor?.FullName</td>
+                                    <td data-label="Reason" class="cb-cell-reason">@appt.Reason</td>
+                                    <td data-label="Status"><partial name="_AppointmentStatusBadge" model="appt.Status" /></td>
+                                    <td class="text-end text-lg-nowrap actions-cell">
+                                        <div class="cb-table-actions">
+                                            <a asp-page="/Appointments/Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-secondary">View</a>
+                                            @if (appt.Status == AppointmentStatus.Pending)
+                                            {
+                                                <form method="post" asp-page-handler="Confirm" asp-route-id="@appt.Id" class="d-md-inline">
+                                                    <button type="submit" class="btn btn-sm btn-outline-success">Confirm</button>
+                                                </form>
+                                            }
+                                            @if (appt.Status == AppointmentStatus.Confirmed)
+                                            {
+                                                <form method="post" asp-page-handler="Complete" asp-route-id="@appt.Id" class="d-md-inline">
+                                                    <button type="submit" class="btn btn-sm btn-outline-success">Complete</button>
+                                                </form>
+                                                <form method="post" asp-page-handler="MarkNoShow" asp-route-id="@appt.Id" class="d-md-inline"
+                                                      onsubmit="return confirm('Mark this appointment as No-Show?');">
+                                                    <button type="submit" class="btn btn-sm btn-outline-warning">No-Show</button>
+                                                </form>
+                                            }
+                                            @if (appt.Status.IsActive())
+                                            {
+                                                <form method="post" asp-page-handler="Cancel" asp-route-id="@appt.Id" class="d-md-inline"
+                                                      onsubmit="return confirm('Cancel this appointment?');">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
+                                                </form>
+                                            }
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    </section>
+
+    @if (!Model.IsAdmin)
     {
-        <div class="table-responsive">
-            <table class="table table-striped align-middle responsive-cards">
-                <thead>
-                    <tr>
-                        <th>Reference</th>
-                        <th>Time</th>
-                        <th>Patient</th>
-                        <th>Doctor</th>
-                        <th>Reason</th>
-                        <th>Status</th>
-                        <th class="text-end">Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var appt in Model.TodaysAppointments)
-                    {
-                        <tr>
-                            <td data-label="Reference" class="text-nowrap"><code>@appt.BookingReference</code></td>
-                            <td data-label="Time" class="text-nowrap">@appt.StartTime.ToString("HH:mm") – @appt.EndTime.ToString("HH:mm")</td>
-                            <td data-label="Patient">@appt.Patient?.FirstName @appt.Patient?.LastName</td>
-                            <td data-label="Doctor">@appt.Doctor?.FullName</td>
-                            <td data-label="Reason">@appt.Reason</td>
-                            <td data-label="Status"><span class="badge @appt.Status.ToBadgeClass()">@appt.Status.ToDisplayName()</span></td>
-                            <td class="text-end text-lg-nowrap actions-cell">
-                                <a asp-page="/Appointments/Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-secondary">View</a>
-                                @if (appt.Status == AppointmentStatus.Pending)
-                                {
-                                    <form method="post" asp-page-handler="Confirm" asp-route-id="@appt.Id" class="d-md-inline">
-                                        <button type="submit" class="btn btn-sm btn-outline-success">Confirm</button>
-                                    </form>
-                                }
-                                @if (appt.Status == AppointmentStatus.Confirmed)
-                                {
-                                    <form method="post" asp-page-handler="Complete" asp-route-id="@appt.Id" class="d-md-inline">
-                                        <button type="submit" class="btn btn-sm btn-outline-success">Complete</button>
-                                    </form>
-                                    <form method="post" asp-page-handler="MarkNoShow" asp-route-id="@appt.Id" class="d-md-inline"
-                                          onsubmit="return confirm('Mark this appointment as No-Show?');">
-                                        <button type="submit" class="btn btn-sm btn-outline-warning text-dark">No-Show</button>
-                                    </form>
-                                }
-                                @if (appt.Status.IsActive())
-                                {
-                                    <form method="post" asp-page-handler="Cancel" asp-route-id="@appt.Id" class="d-md-inline"
-                                          onsubmit="return confirm('Cancel this appointment?');">
-                                        <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
-                                    </form>
-                                }
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
+        <section aria-labelledby="clinic-snapshot-heading">
+            <div class="cb-section-header">
+                <h2 id="clinic-snapshot-heading" class="cb-section-title">Clinic Overview</h2>
+            </div>
+            <div class="row g-3">
+                <div class="col-sm-6 col-lg-4">
+                    <div class="cb-stat-card @(pendingCount > 0 ? "cb-stat-card-attention" : "")">
+                        <div class="cb-stat-label">Pending Requests</div>
+                        <div class="cb-stat-value">@pendingCount</div>
+                        <a asp-page="/Appointments/Index" asp-route-Status="@AppointmentStatus.Pending" class="cb-link-action">
+                            Review requests
+                            <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M5 12h14" />
+                                <path d="m12 5 7 7-7 7" />
+                            </svg>
+                        </a>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-lg-4">
+                    <div class="cb-stat-card">
+                        <div class="cb-stat-label">Today's Appointments</div>
+                        <div class="cb-stat-value">@todayCount</div>
+                        <a asp-page="/Appointments/Index" asp-route-Date="@Model.Today.ToString("yyyy-MM-dd")" class="cb-link-action">
+                            View schedule
+                            <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M5 12h14" />
+                                <path d="m12 5 7 7-7 7" />
+                            </svg>
+                        </a>
+                    </div>
+                </div>
+                <div class="col-sm-12 col-lg-4">
+                    <div class="cb-stat-card">
+                        <div class="cb-stat-label">Active Doctors</div>
+                        <div class="cb-stat-value">@Model.ActiveDoctorCount</div>
+                        <a asp-page="/Doctors/Index" class="cb-link-action">
+                            View doctors
+                            <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M5 12h14" />
+                                <path d="m12 5 7 7-7 7" />
+                            </svg>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </section>
     }
 }
 else if (Model.OwnPatient is null)
 {
-    <div class="alert alert-warning mt-3" role="alert">
-        Your login account is not yet linked to a clinic patient profile. Please contact clinic staff for assistance.
+    <div class="alert alert-warning cb-alert mt-3" role="alert">
+        <svg class="cb-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 8v4" />
+            <path d="M12 16h.01" />
+        </svg>
+        <div class="cb-alert-body">
+            Your login account is not yet linked to a clinic patient profile. Please contact clinic staff for assistance.
+        </div>
     </div>
 }
 else
 {
+    var nextAppointment = Model.UpcomingAppointments.FirstOrDefault();
+    var remainingUpcoming = Model.UpcomingAppointments.Skip(1).ToList();
+
     <div class="page-header mb-4">
         <div>
-            <h1 class="mb-1">Welcome, @Model.OwnPatient.FirstName</h1>
-            <p class="text-muted mb-0">@Model.Today.ToString("dddd, MMMM d, yyyy")</p>
+            <h1 class="mb-0">Welcome, @Model.OwnPatient.FirstName</h1>
+            <p class="cb-page-subtitle">@Model.Today.ToString("dddd, MMMM d, yyyy")</p>
         </div>
         <div class="page-actions">
-            <a asp-page="/Appointments/Create" class="btn btn-primary">Book Appointment</a>
+            <a asp-page="/Appointments/Create" class="btn btn-primary">
+                <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 5v14" />
+                    <path d="M5 12h14" />
+                </svg>
+                Book Appointment
+            </a>
             <a asp-page="/Patients/Details" asp-route-id="@Model.OwnPatient.Id" class="btn btn-outline-secondary">My Profile</a>
         </div>
     </div>
 
-    <div class="row g-3 mb-4">
-        <div class="col-md-4">
-            <div class="card h-100">
-                <div class="card-body">
-                    <div class="text-muted small">Upcoming Appointments</div>
-                    <div class="display-6 fw-semibold">@Model.UpcomingAppointments.Count</div>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card h-100">
-                <div class="card-body">
-                    <div class="text-muted small">Past &amp; Closed Visits</div>
-                    <div class="display-6 fw-semibold">@Model.HistoryAppointments.Count</div>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card h-100">
-                <div class="card-body">
-                    <div class="text-muted small">My Profile</div>
-                    <div class="fw-semibold mt-1">@Model.OwnPatient.FirstName @Model.OwnPatient.LastName</div>
-                    <div class="text-muted small">@Model.OwnPatient.Email</div>
-                    <a asp-page="/Patients/Edit" asp-route-id="@Model.OwnPatient.Id" class="small text-decoration-none">Edit profile &rarr;</a>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="page-header mb-3">
-        <h2 class="h4 mb-0">Upcoming Appointments</h2>
-        <div class="page-actions">
-            <a asp-page="/Appointments/Create" class="btn btn-sm btn-primary">Book Appointment</a>
-        </div>
-    </div>
-
-    @if (Model.UpcomingAppointments.Count == 0)
+    @if (nextAppointment is not null)
     {
-        <div class="card mb-4">
-            <div class="card-body text-center py-4">
-                <p class="text-muted mb-3">You have no upcoming appointments.</p>
-                <div class="form-actions justify-content-md-center">
-                    <a asp-page="/Appointments/Create" class="btn btn-primary">Book Appointment</a>
+        var canModifyNext = Model.CanModify(nextAppointment);
+        <section class="cb-next-visit" aria-labelledby="next-appointment-heading">
+            <div class="cb-next-visit-top">
+                <h2 id="next-appointment-heading" class="cb-next-visit-heading">Next Appointment</h2>
+                <div class="cb-next-visit-badges">
+                    <partial name="_AppointmentStatusBadge" model="nextAppointment.Status" />
+                    <code>@nextAppointment.BookingReference</code>
                 </div>
             </div>
-        </div>
+
+            <div class="cb-next-visit-body">
+                <div>
+                    <div class="cb-next-visit-when">
+                        @nextAppointment.StartTime.ToString("dddd, MMM d, yyyy") &middot; @nextAppointment.StartTime.ToString("HH:mm") – @nextAppointment.EndTime.ToString("HH:mm")
+                    </div>
+                    <ul class="cb-next-visit-meta">
+                        <li>
+                            <span>Doctor: <strong>@nextAppointment.Doctor?.FullName</strong></span>
+                        </li>
+                        <li>
+                            <span>Service: <strong>@(nextAppointment.ClinicService?.Name ?? "General Visit")</strong></span>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="cb-next-visit-actions">
+                    <a asp-page="/Appointments/Details" asp-route-id="@nextAppointment.Id" class="btn btn-outline-secondary btn-sm">View Details</a>
+                    @if (canModifyNext)
+                    {
+                        <a asp-page="/Appointments/Reschedule" asp-route-id="@nextAppointment.Id" class="btn btn-outline-primary btn-sm">Reschedule</a>
+                        <form method="post" asp-page-handler="Cancel" asp-route-id="@nextAppointment.Id" class="d-md-inline"
+                              onsubmit="return confirm('Cancel this appointment?');">
+                            <button type="submit" class="btn btn-outline-danger btn-sm">Cancel</button>
+                        </form>
+                    }
+                </div>
+            </div>
+        </section>
     }
     else
     {
-        <div class="table-responsive mb-4">
-            <table class="table table-striped align-middle responsive-cards">
-                <thead>
-                    <tr>
-                        <th>Reference</th>
-                        <th>Date &amp; Time</th>
-                        <th>Doctor</th>
-                        <th>Service</th>
-                        <th>Status</th>
-                        <th class="text-end">Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var appt in Model.UpcomingAppointments)
-                    {
-                        var canModify = Model.CanModify(appt);
+        <section class="cb-empty-state mb-4" aria-labelledby="empty-upcoming-heading">
+            <h2 id="empty-upcoming-heading" class="cb-empty-title">No upcoming appointments</h2>
+            <p class="cb-empty-copy">Choose a service, doctor, and open time slot whenever you are ready to book your next visit.</p>
+            <div class="form-actions justify-content-md-center">
+                <a asp-page="/Appointments/Create" class="btn btn-primary">Book Appointment</a>
+            </div>
+        </section>
+    }
+
+    <div class="row g-3 mb-2">
+        <div class="col-sm-6 col-lg-4">
+            <div class="cb-stat-card">
+                <div class="cb-stat-label">Upcoming Appointments</div>
+                <div class="cb-stat-value">@Model.UpcomingAppointments.Count</div>
+                <a asp-page="/Appointments/Index" class="cb-link-action">
+                    All appointments
+                    <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M5 12h14" />
+                        <path d="m12 5 7 7-7 7" />
+                    </svg>
+                </a>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-4">
+            <div class="cb-stat-card">
+                <div class="cb-stat-label">Past &amp; Closed Visits</div>
+                <div class="cb-stat-value">@Model.HistoryAppointments.Count</div>
+                <div class="cb-stat-meta">Completed, cancelled, or past</div>
+            </div>
+        </div>
+        <div class="col-sm-12 col-lg-4">
+            <div class="cb-stat-card">
+                <div class="cb-stat-label">Patient Profile</div>
+                <div>
+                    <div class="cb-profile-name">@Model.OwnPatient.FirstName @Model.OwnPatient.LastName</div>
+                    <div class="cb-stat-meta">@Model.OwnPatient.Email</div>
+                </div>
+                <a asp-page="/Patients/Edit" asp-route-id="@Model.OwnPatient.Id" class="cb-link-action">
+                    Edit profile
+                    <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M5 12h14" />
+                        <path d="m12 5 7 7-7 7" />
+                    </svg>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    @if (remainingUpcoming.Count > 0)
+    {
+        <div class="cb-section-header">
+            <div class="cb-section-title-group">
+                <h2 class="cb-section-title">More Upcoming Appointments</h2>
+                <span class="cb-section-count">@remainingUpcoming.Count</span>
+            </div>
+            <a asp-page="/Appointments/Index" class="cb-link-action">
+                All appointments
+                <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M5 12h14" />
+                    <path d="m12 5 7 7-7 7" />
+                </svg>
+            </a>
+        </div>
+
+        <div class="cb-table-card">
+            <div class="table-responsive">
+                <table class="table cb-table-clean align-middle responsive-cards">
+                    <thead>
                         <tr>
-                            <td data-label="Reference" class="text-nowrap"><code>@appt.BookingReference</code></td>
-                            <td data-label="Date &amp; Time" class="text-nowrap">@appt.StartTime.ToString("yyyy-MM-dd HH:mm") – @appt.EndTime.ToString("HH:mm")</td>
-                            <td data-label="Doctor">@appt.Doctor?.FullName</td>
-                            <td data-label="Service">@(appt.ClinicService?.Name ?? "—")</td>
-                            <td data-label="Status"><span class="badge @appt.Status.ToBadgeClass()">@appt.Status.ToDisplayName()</span></td>
-                            <td class="text-end text-lg-nowrap actions-cell">
-                                <a asp-page="/Appointments/Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-secondary">View</a>
-                                @if (canModify)
-                                {
-                                    <a asp-page="/Appointments/Reschedule" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-info">Reschedule</a>
-                                    <form method="post" asp-page-handler="Cancel" asp-route-id="@appt.Id" class="d-md-inline"
-                                          onsubmit="return confirm('Cancel this appointment?');">
-                                        <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
-                                    </form>
-                                }
-                            </td>
+                            <th>Reference</th>
+                            <th>Date &amp; Time</th>
+                            <th>Doctor</th>
+                            <th>Service</th>
+                            <th>Status</th>
+                            <th class="text-end">Actions</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach (var appt in remainingUpcoming)
+                        {
+                            var canModify = Model.CanModify(appt);
+                            <tr>
+                                <td data-label="Reference" class="text-lg-nowrap"><code>@appt.BookingReference</code></td>
+                                <td data-label="Date &amp; Time" class="text-lg-nowrap">@appt.StartTime.ToString("yyyy-MM-dd HH:mm") – @appt.EndTime.ToString("HH:mm")</td>
+                                <td data-label="Doctor">@appt.Doctor?.FullName</td>
+                                <td data-label="Service">@(appt.ClinicService?.Name ?? "—")</td>
+                                <td data-label="Status">
+                                    <partial name="_AppointmentStatusBadge" model="appt.Status" />
+                                </td>
+                                <td class="text-end text-lg-nowrap actions-cell">
+                                    <div class="cb-table-actions">
+                                        <a asp-page="/Appointments/Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-secondary">View</a>
+                                        @if (canModify)
+                                        {
+                                            <a asp-page="/Appointments/Reschedule" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-primary">Reschedule</a>
+                                            <form method="post" asp-page-handler="Cancel" asp-route-id="@appt.Id" class="d-md-inline"
+                                                  onsubmit="return confirm('Cancel this appointment?');">
+                                                <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
+                                            </form>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         </div>
     }
 
-    <h2 class="h4 mb-3">Appointment History</h2>
+    <div class="cb-section-header">
+        <div class="cb-section-title-group">
+            <h2 class="cb-section-title">Appointment History</h2>
+            <span class="cb-section-count">@Model.HistoryAppointments.Count</span>
+        </div>
+    </div>
+
     @if (Model.HistoryAppointments.Count == 0)
     {
-        <div class="alert alert-light border text-muted">No past appointments yet.</div>
+        <div class="cb-empty-inline">No past appointments yet. Completed and closed visits will appear here.</div>
     }
     else
     {
-        <div class="table-responsive">
-            <table class="table table-striped align-middle responsive-cards">
-                <thead>
-                    <tr>
-                        <th>Reference</th>
-                        <th>Date &amp; Time</th>
-                        <th>Doctor</th>
-                        <th>Service</th>
-                        <th>Status</th>
-                        <th class="text-end">Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var appt in Model.HistoryAppointments)
-                    {
+        <div class="cb-table-card">
+            <div class="table-responsive">
+                <table class="table cb-table-clean align-middle responsive-cards">
+                    <thead>
                         <tr>
-                            <td data-label="Reference" class="text-nowrap"><code>@appt.BookingReference</code></td>
-                            <td data-label="Date &amp; Time" class="text-nowrap">@appt.StartTime.ToString("yyyy-MM-dd HH:mm") – @appt.EndTime.ToString("HH:mm")</td>
-                            <td data-label="Doctor">@appt.Doctor?.FullName</td>
-                            <td data-label="Service">@(appt.ClinicService?.Name ?? "—")</td>
-                            <td data-label="Status"><span class="badge @appt.Status.ToBadgeClass()">@appt.Status.ToDisplayName()</span></td>
-                            <td class="text-end text-nowrap actions-cell">
-                                <a asp-page="/Appointments/Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-secondary">View</a>
-                            </td>
+                            <th>Reference</th>
+                            <th>Date &amp; Time</th>
+                            <th>Doctor</th>
+                            <th>Service</th>
+                            <th>Status</th>
+                            <th class="text-end">Actions</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach (var appt in Model.HistoryAppointments)
+                        {
+                            <tr>
+                                <td data-label="Reference" class="text-lg-nowrap"><code>@appt.BookingReference</code></td>
+                                <td data-label="Date &amp; Time" class="text-lg-nowrap">@appt.StartTime.ToString("yyyy-MM-dd HH:mm") – @appt.EndTime.ToString("HH:mm")</td>
+                                <td data-label="Doctor">@appt.Doctor?.FullName</td>
+                                <td data-label="Service">@(appt.ClinicService?.Name ?? "—")</td>
+                                <td data-label="Status">
+                                    <partial name="_AppointmentStatusBadge" model="appt.Status" />
+                                </td>
+                                <td class="text-end text-nowrap actions-cell">
+                                    <div class="cb-table-actions">
+                                        <a asp-page="/Appointments/Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-secondary">View</a>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         </div>
     }
 }

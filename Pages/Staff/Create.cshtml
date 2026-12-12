@@ -4,37 +4,47 @@
     ViewData["Title"] = "Add Staff Account";
 }
 
-<h1>Add Staff Account</h1>
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">Add Staff Account</h1>
+        <p class="cb-page-subtitle">Create a login account with Staff role access.</p>
+    </div>
+    <div class="page-actions">
+        <a asp-page="./Index" class="btn btn-outline-secondary">Back to Staff</a>
+    </div>
+</div>
 
 <div class="row">
-    <div class="col-md-6">
-        <form method="post">
-            <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+    <div class="col-lg-8 col-xl-6">
+        <div class="cb-form-card">
+            <form method="post">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger mb-4" role="alert"></div>
 
-            <div class="mb-3">
-                <label asp-for="Input.Email" class="form-label">Staff Email</label>
-                <input asp-for="Input.Email" type="email" class="form-control" autocomplete="off" />
-                <span asp-validation-for="Input.Email" class="text-danger"></span>
-            </div>
+                <div class="mb-3">
+                    <label asp-for="Input.Email" class="form-label">Staff Email</label>
+                    <input asp-for="Input.Email" type="email" class="form-control" autocomplete="off" />
+                    <span asp-validation-for="Input.Email" class="text-danger"></span>
+                </div>
 
-            <div class="mb-3">
-                <label asp-for="Input.Password" class="form-label">Password</label>
-                <input asp-for="Input.Password" class="form-control" autocomplete="new-password" />
-                <span asp-validation-for="Input.Password" class="text-danger"></span>
-                <div class="form-text">Minimum 6 characters with uppercase, lowercase, number, and symbol.</div>
-            </div>
+                <div class="mb-3">
+                    <label asp-for="Input.Password" class="form-label">Password</label>
+                    <input asp-for="Input.Password" class="form-control" autocomplete="new-password" />
+                    <span asp-validation-for="Input.Password" class="text-danger"></span>
+                    <div class="form-text">Minimum 6 characters with uppercase, lowercase, number, and symbol.</div>
+                </div>
 
-            <div class="mb-3">
-                <label asp-for="Input.ConfirmPassword" class="form-label">Confirm Password</label>
-                <input asp-for="Input.ConfirmPassword" class="form-control" autocomplete="new-password" />
-                <span asp-validation-for="Input.ConfirmPassword" class="text-danger"></span>
-            </div>
+                <div class="mb-3">
+                    <label asp-for="Input.ConfirmPassword" class="form-label">Confirm Password</label>
+                    <input asp-for="Input.ConfirmPassword" class="form-control" autocomplete="new-password" />
+                    <span asp-validation-for="Input.ConfirmPassword" class="text-danger"></span>
+                </div>
 
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary">Create Staff Account</button>
-                <a asp-page="./Index" class="btn btn-secondary">Cancel</a>
-            </div>
-        </form>
+                <div class="cb-form-actions">
+                    <button type="submit" class="btn btn-primary">Create Staff Account</button>
+                    <a asp-page="./Index" class="btn btn-outline-secondary">Cancel</a>
+                </div>
+            </form>
+        </div>
     </div>
 </div>
 

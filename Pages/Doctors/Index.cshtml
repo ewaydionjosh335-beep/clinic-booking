@@ -6,81 +6,112 @@
     var isAdmin = User.IsInRole(Roles.Admin);
 }
 
-<div class="page-header mb-3">
-    <h1 class="mb-0">Doctors</h1>
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">Doctors</h1>
+        <p class="cb-page-subtitle">View clinic physicians, specializations, and weekly availability.</p>
+    </div>
     @if (isAdmin)
     {
         <div class="page-actions">
-            <a asp-page="./Create" class="btn btn-primary">Add Doctor</a>
+            <a asp-page="./Create" class="btn btn-primary">
+                <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 5v14" />
+                    <path d="M5 12h14" />
+                </svg>
+                Add Doctor
+            </a>
         </div>
     }
 </div>
 
-<form method="get" class="row g-2 mb-3">
-    <div class="col-12 col-md-5">
-        <input asp-for="Search" class="form-control" placeholder="Search by name, specialization, or email..." />
-    </div>
-    <div class="col-12 col-md-auto">
-        <div class="form-actions">
-            <button type="submit" class="btn btn-outline-primary">Search</button>
-            @if (!string.IsNullOrWhiteSpace(Model.Search))
-            {
-                <a asp-page="./Index" class="btn btn-outline-secondary">Clear</a>
-            }
+<div class="cb-filter-card">
+    <form method="get" class="row g-3 align-items-end">
+        <div class="col-12 col-md-6 col-lg-5">
+            <label asp-for="Search" class="form-label">Search</label>
+            <input asp-for="Search" class="form-control" placeholder="Search by name, specialization, or email..." />
         </div>
-    </div>
-</form>
+        <div class="col-12 col-md-auto">
+            <div class="form-actions">
+                <button type="submit" class="btn btn-outline-primary">Search</button>
+                @if (!string.IsNullOrWhiteSpace(Model.Search))
+                {
+                    <a asp-page="./Index" class="btn btn-outline-secondary">Clear</a>
+                }
+            </div>
+        </div>
+    </form>
+</div>
 
 @if (Model.Doctors.Count == 0)
 {
-    <div class="alert alert-info">
-        @(string.IsNullOrWhiteSpace(Model.Search)
-            ? "No doctors found."
-            : $"No doctors matched \"{Model.Search}\".")
+    <div class="cb-empty-state">
+        <h2 class="cb-empty-title">
+            @(string.IsNullOrWhiteSpace(Model.Search) ? "No doctors yet" : "No matching doctors")
+        </h2>
+        <p class="cb-empty-copy">
+            @(string.IsNullOrWhiteSpace(Model.Search)
+                ? "Add a doctor profile to configure schedules and accept appointments."
+                : $"No doctors matched \"{Model.Search}\".")
+        </p>
+        <div class="form-actions justify-content-md-center">
+            @if (!string.IsNullOrWhiteSpace(Model.Search))
+            {
+                <a asp-page="./Index" class="btn btn-outline-secondary">Clear Search</a>
+            }
+            @if (isAdmin)
+            {
+                <a asp-page="./Create" class="btn btn-primary">Add Doctor</a>
+            }
+        </div>
     </div>
 }
 else
 {
-    <div class="table-responsive">
-        <table class="table table-striped align-middle responsive-cards">
-            <thead>
-                <tr>
-                    <th>Name</th>
-                    <th>Specialization</th>
-                    <th>Email</th>
-                    <th>Status</th>
-                    <th class="text-end">Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var doctor in Model.Doctors)
-                {
+    <div class="cb-table-card">
+        <div class="table-responsive">
+            <table class="table cb-table-clean align-middle responsive-cards">
+                <thead>
                     <tr>
-                        <td data-label="Name">@doctor.FullName</td>
-                        <td data-label="Specialization">@doctor.Specialization</td>
-                        <td data-label="Email">@doctor.Email</td>
-                        <td data-label="Status">
-                            @if (doctor.IsActive)
-                            {
-                                <span class="badge bg-success">Active</span>
-                            }
-                            else
-                            {
-                                <span class="badge bg-secondary">Inactive</span>
-                            }
-                        </td>
-                        <td class="text-end text-lg-nowrap actions-cell">
-                            <a asp-page="./Details" asp-route-id="@doctor.Id" class="btn btn-sm btn-outline-secondary">Details</a>
-                            @if (isAdmin)
-                            {
-                                <a asp-page="./Schedule" asp-route-id="@doctor.Id" class="btn btn-sm btn-outline-info">Schedule</a>
-                                <a asp-page="./Edit" asp-route-id="@doctor.Id" class="btn btn-sm btn-outline-primary">Edit</a>
-                                <a asp-page="./Delete" asp-route-id="@doctor.Id" class="btn btn-sm btn-outline-danger">Delete</a>
-                            }
-                        </td>
+                        <th>Name</th>
+                        <th>Specialization</th>
+                        <th>Email</th>
+                        <th>Status</th>
+                        <th class="text-end">Actions</th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var doctor in Model.Doctors)
+                    {
+                        <tr>
+                            <td data-label="Name" class="fw-semibold">@doctor.FullName</td>
+                            <td data-label="Specialization">@doctor.Specialization</td>
+                            <td data-label="Email">@doctor.Email</td>
+                            <td data-label="Status">
+                                @if (doctor.IsActive)
+                                {
+                                    <span class="badge bg-success">Active</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">Inactive</span>
+                                }
+                            </td>
+                            <td class="text-end text-lg-nowrap actions-cell">
+                                <div class="cb-table-actions">
+                                    <a asp-page="./Details" asp-route-id="@doctor.Id" class="btn btn-sm btn-outline-secondary">Details</a>
+                                    @if (isAdmin)
+                                    {
+                                        <a asp-page="./Schedule" asp-route-id="@doctor.Id" class="btn btn-sm btn-outline-primary">Schedule</a>
+                                        <a asp-page="./Edit" asp-route-id="@doctor.Id" class="btn btn-sm btn-outline-primary">Edit</a>
+                                        <a asp-page="./Delete" asp-route-id="@doctor.Id" class="btn btn-sm btn-outline-danger">Delete</a>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     </div>
 }

@@ -4,65 +4,93 @@
     ViewData["Title"] = "Patients";
 }
 
-<div class="page-header mb-3">
-    <h1 class="mb-0">Patients</h1>
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">Patients</h1>
+        <p class="cb-page-subtitle">Search patient records or add a new patient profile.</p>
+    </div>
     <div class="page-actions">
-        <a asp-page="./Create" class="btn btn-primary">Add Patient</a>
+        <a asp-page="./Create" class="btn btn-primary">
+            <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 5v14" />
+                <path d="M5 12h14" />
+            </svg>
+            Add Patient
+        </a>
     </div>
 </div>
 
-<form method="get" class="row g-2 mb-3">
-    <div class="col-12 col-md-5">
-        <input asp-for="Search" class="form-control" placeholder="Search by name or email..." />
-    </div>
-    <div class="col-12 col-md-auto">
-        <div class="form-actions">
-            <button type="submit" class="btn btn-outline-primary">Search</button>
-            @if (!string.IsNullOrWhiteSpace(Model.Search))
-            {
-                <a asp-page="./Index" class="btn btn-outline-secondary">Clear</a>
-            }
+<div class="cb-filter-card">
+    <form method="get" class="row g-3 align-items-end">
+        <div class="col-12 col-md-6 col-lg-5">
+            <label asp-for="Search" class="form-label">Search</label>
+            <input asp-for="Search" class="form-control" placeholder="Search by name or email..." />
         </div>
-    </div>
-</form>
+        <div class="col-12 col-md-auto">
+            <div class="form-actions">
+                <button type="submit" class="btn btn-outline-primary">Search</button>
+                @if (!string.IsNullOrWhiteSpace(Model.Search))
+                {
+                    <a asp-page="./Index" class="btn btn-outline-secondary">Clear</a>
+                }
+            </div>
+        </div>
+    </form>
+</div>
 
 @if (Model.Patients.Count == 0)
 {
-    <div class="alert alert-info">
-        @(string.IsNullOrWhiteSpace(Model.Search)
-            ? "No patients found."
-            : $"No patients matched \"{Model.Search}\".")
+    <div class="cb-empty-state">
+        <h2 class="cb-empty-title">
+            @(string.IsNullOrWhiteSpace(Model.Search) ? "No patients yet" : "No matching patients")
+        </h2>
+        <p class="cb-empty-copy">
+            @(string.IsNullOrWhiteSpace(Model.Search)
+                ? "Add a patient record to start scheduling appointments."
+                : $"No patients matched \"{Model.Search}\".")
+        </p>
+        <div class="form-actions justify-content-md-center">
+            @if (!string.IsNullOrWhiteSpace(Model.Search))
+            {
+                <a asp-page="./Index" class="btn btn-outline-secondary">Clear Search</a>
+            }
+            <a asp-page="./Create" class="btn btn-primary">Add Patient</a>
+        </div>
     </div>
 }
 else
 {
-    <div class="table-responsive">
-        <table class="table table-striped align-middle responsive-cards">
-            <thead>
-                <tr>
-                    <th>Name</th>
-                    <th>Email</th>
-                    <th>Phone</th>
-                    <th>Date of Birth</th>
-                    <th class="text-end">Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var patient in Model.Patients)
-                {
+    <div class="cb-table-card">
+        <div class="table-responsive">
+            <table class="table cb-table-clean align-middle responsive-cards">
+                <thead>
                     <tr>
-                        <td data-label="Name">@patient.FirstName @patient.LastName</td>
-                        <td data-label="Email">@patient.Email</td>
-                        <td data-label="Phone">@patient.Phone</td>
-                        <td data-label="Date of Birth">@patient.DateOfBirth.ToString("yyyy-MM-dd")</td>
-                        <td class="text-end text-nowrap actions-cell">
-                            <a asp-page="./Details" asp-route-id="@patient.Id" class="btn btn-sm btn-outline-secondary">Details</a>
-                            <a asp-page="./Edit" asp-route-id="@patient.Id" class="btn btn-sm btn-outline-primary">Edit</a>
-                            <a asp-page="./Delete" asp-route-id="@patient.Id" class="btn btn-sm btn-outline-danger">Delete</a>
-                        </td>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Phone</th>
+                        <th>Date of Birth</th>
+                        <th class="text-end">Actions</th>
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var patient in Model.Patients)
+                    {
+                        <tr>
+                            <td data-label="Name" class="fw-semibold">@patient.FirstName @patient.LastName</td>
+                            <td data-label="Email">@patient.Email</td>
+                            <td data-label="Phone">@patient.Phone</td>
+                            <td data-label="Date of Birth" class="text-lg-nowrap">@patient.DateOfBirth.ToString("yyyy-MM-dd")</td>
+                            <td class="text-end text-lg-nowrap actions-cell">
+                                <div class="cb-table-actions">
+                                    <a asp-page="./Details" asp-route-id="@patient.Id" class="btn btn-sm btn-outline-secondary">Details</a>
+                                    <a asp-page="./Edit" asp-route-id="@patient.Id" class="btn btn-sm btn-outline-primary">Edit</a>
+                                    <a asp-page="./Delete" asp-route-id="@patient.Id" class="btn btn-sm btn-outline-danger">Delete</a>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     </div>
 }

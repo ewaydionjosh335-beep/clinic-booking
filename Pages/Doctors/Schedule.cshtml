@@ -4,20 +4,20 @@
     ViewData["Title"] = $"Schedule — {Model.Doctor.FullName}";
 }
 
-<div class="page-header mb-3">
+<div class="page-header mb-4">
     <div>
         <h1 class="mb-0">Schedule &amp; Leave</h1>
-        <p class="text-muted mb-0">@Model.Doctor.FullName &mdash; @Model.Doctor.Specialization</p>
+        <p class="cb-page-subtitle">@Model.Doctor.FullName &middot; @Model.Doctor.Specialization</p>
     </div>
     <div class="page-actions">
         <a asp-page="./Details" asp-route-id="@Model.Doctor.Id" class="btn btn-outline-secondary">Doctor Details</a>
-        <a asp-page="./Index" class="btn btn-secondary">All Doctors</a>
+        <a asp-page="./Index" class="btn btn-outline-secondary">All Doctors</a>
     </div>
 </div>
 
 @if (!ViewData.ModelState.IsValid)
 {
-    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger mb-4" role="alert"></div>
 }
 
 @if (Model.AffectedAppointments.Count > 0)
@@ -26,129 +26,135 @@
         <h2 class="h6 alert-heading mb-1">
             @Model.AffectedAppointments.Count upcoming scheduled appointment(s) conflict with this doctor's schedule, leave, or a clinic holiday
         </h2>
-        <p class="small mb-2">
+        <p class="small mb-3">
             Affected appointments are never cancelled automatically. Please review and reschedule or contact the patient(s).
         </p>
-        <div class="table-responsive">
-            <table class="table table-sm table-bordered bg-white align-middle mb-0 responsive-cards">
-                <thead>
-                    <tr>
-                        <th>Date &amp; Time</th>
-                        <th>Patient</th>
-                        <th>Conflict</th>
-                        <th>Reason</th>
-                        <th class="text-end">Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var item in Model.AffectedAppointments)
-                    {
+        <div class="cb-table-card">
+            <div class="table-responsive">
+                <table class="table cb-table-clean align-middle mb-0 responsive-cards">
+                    <thead>
                         <tr>
-                            <td data-label="Date &amp; Time" class="text-nowrap">
-                                @item.StartTime.ToString("yyyy-MM-dd HH:mm") &ndash; @item.EndTime.ToString("HH:mm")
-                            </td>
-                            <td data-label="Patient">@item.PatientName</td>
-                            <td data-label="Conflict"><span class="badge bg-warning text-dark">@item.ConflictReason</span></td>
-                            <td data-label="Reason">@item.Reason</td>
-                            <td class="text-end text-lg-nowrap actions-cell">
-                                <a asp-page="/Appointments/Details" asp-route-id="@item.AppointmentId" class="btn btn-sm btn-outline-secondary">View</a>
-                                <a asp-page="/Appointments/Reschedule" asp-route-id="@item.AppointmentId" class="btn btn-sm btn-outline-primary">Reschedule</a>
-                            </td>
+                            <th>Date &amp; Time</th>
+                            <th>Patient</th>
+                            <th>Conflict</th>
+                            <th>Reason</th>
+                            <th class="text-end">Actions</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in Model.AffectedAppointments)
+                        {
+                            <tr>
+                                <td data-label="Date &amp; Time" class="text-lg-nowrap">
+                                    @item.StartTime.ToString("yyyy-MM-dd HH:mm") &ndash; @item.EndTime.ToString("HH:mm")
+                                </td>
+                                <td data-label="Patient">@item.PatientName</td>
+                                <td data-label="Conflict"><span class="badge bg-warning">@item.ConflictReason</span></td>
+                                <td data-label="Reason">@item.Reason</td>
+                                <td class="text-end text-lg-nowrap actions-cell">
+                                    <div class="cb-table-actions">
+                                        <a asp-page="/Appointments/Details" asp-route-id="@item.AppointmentId" class="btn btn-sm btn-outline-secondary">View</a>
+                                        <a asp-page="/Appointments/Reschedule" asp-route-id="@item.AppointmentId" class="btn btn-sm btn-outline-primary">Reschedule</a>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 }
 
-<div class="card mb-4">
-    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <span class="fw-semibold">Weekly Working Hours</span>
+<section class="cb-form-card mb-4" aria-labelledby="weekly-hours-heading">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <h2 id="weekly-hours-heading" class="cb-section-title">Weekly Working Hours</h2>
         @if (!Model.HasCustomSchedule)
         {
-            <span class="badge bg-light text-dark border">Using default clinic hours (Mon–Sat 08:00–17:00)</span>
+            <span class="badge bg-light">Default clinic hours (Mon–Sat 08:00–17:00)</span>
         }
     </div>
-    <div class="card-body">
-        <p class="text-muted small mb-3">
-            Working hours and optional breaks must fall within clinic hours: Monday to Saturday, 8:00 AM &ndash; 5:00 PM (@Model.ClinicTimeZoneId). The clinic is closed on Sundays.
-        </p>
+    <p class="text-muted small mb-4">
+        Working hours and optional breaks must fall within clinic hours: Monday to Saturday, 8:00 AM &ndash; 5:00 PM (@Model.ClinicTimeZoneId). The clinic is closed on Sundays.
+    </p>
 
-        <form method="post" asp-page-handler="SaveSchedule" asp-route-id="@Model.Doctor.Id">
-            <div class="d-flex flex-column gap-2 mb-3">
-                @for (var i = 0; i < Model.Days.Count; i++)
-                {
-                    var day = Model.Days[i];
-                    <div class="border rounded p-3 schedule-day-row" data-day-row>
-                        <input type="hidden" asp-for="Days[i].DayOfWeek" />
-                        <div class="row g-2 align-items-end">
-                            <div class="col-12 col-md-2">
-                                <div class="form-check">
-                                    <input asp-for="Days[i].IsWorkingDay" class="form-check-input" data-working-toggle />
-                                    <label asp-for="Days[i].IsWorkingDay" class="form-check-label fw-semibold">@day.DayOfWeek</label>
-                                </div>
-                            </div>
-                            <div class="col-6 col-md-2">
-                                <label asp-for="Days[i].StartTime" class="form-label small mb-1">Start</label>
-                                <input asp-for="Days[i].StartTime" asp-format="{0:HH:mm}" type="time" min="08:00" max="17:00" class="form-control" data-day-time />
-                            </div>
-                            <div class="col-6 col-md-2">
-                                <label asp-for="Days[i].EndTime" class="form-label small mb-1">End</label>
-                                <input asp-for="Days[i].EndTime" asp-format="{0:HH:mm}" type="time" min="08:00" max="17:00" class="form-control" data-day-time />
-                            </div>
-                            <div class="col-6 col-md-3">
-                                <label asp-for="Days[i].BreakStartTime" class="form-label small mb-1">Break Start (optional)</label>
-                                <input asp-for="Days[i].BreakStartTime" asp-format="{0:HH:mm}" type="time" min="08:00" max="17:00" class="form-control" data-day-time />
-                            </div>
-                            <div class="col-6 col-md-3">
-                                <label asp-for="Days[i].BreakEndTime" class="form-label small mb-1">Break End (optional)</label>
-                                <input asp-for="Days[i].BreakEndTime" asp-format="{0:HH:mm}" type="time" min="08:00" max="17:00" class="form-control" data-day-time />
+    <form method="post" asp-page-handler="SaveSchedule" asp-route-id="@Model.Doctor.Id">
+        <div class="d-flex flex-column gap-2 mb-4">
+            @for (var i = 0; i < Model.Days.Count; i++)
+            {
+                var day = Model.Days[i];
+                <div class="cb-schedule-row schedule-day-row" data-day-row>
+                    <input type="hidden" asp-for="Days[i].DayOfWeek" />
+                    <div class="row g-2 align-items-end">
+                        <div class="col-12 col-md-2">
+                            <div class="form-check">
+                                <input asp-for="Days[i].IsWorkingDay" class="form-check-input" data-working-toggle />
+                                <label asp-for="Days[i].IsWorkingDay" class="form-check-label fw-semibold">@day.DayOfWeek</label>
                             </div>
                         </div>
+                        <div class="col-6 col-md-2">
+                            <label asp-for="Days[i].StartTime" class="form-label small mb-1">Start</label>
+                            <input asp-for="Days[i].StartTime" asp-format="{0:HH:mm}" type="time" min="08:00" max="17:00" class="form-control" data-day-time />
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label asp-for="Days[i].EndTime" class="form-label small mb-1">End</label>
+                            <input asp-for="Days[i].EndTime" asp-format="{0:HH:mm}" type="time" min="08:00" max="17:00" class="form-control" data-day-time />
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label asp-for="Days[i].BreakStartTime" class="form-label small mb-1">Break Start (optional)</label>
+                            <input asp-for="Days[i].BreakStartTime" asp-format="{0:HH:mm}" type="time" min="08:00" max="17:00" class="form-control" data-day-time />
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label asp-for="Days[i].BreakEndTime" class="form-label small mb-1">Break End (optional)</label>
+                            <input asp-for="Days[i].BreakEndTime" asp-format="{0:HH:mm}" type="time" min="08:00" max="17:00" class="form-control" data-day-time />
+                        </div>
                     </div>
-                }
-            </div>
+                </div>
+            }
+        </div>
 
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary">Save Weekly Schedule</button>
-            </div>
-        </form>
+        <div class="cb-form-actions">
+            <button type="submit" class="btn btn-primary">Save Weekly Schedule</button>
+        </div>
+    </form>
+</section>
+
+<section class="cb-form-card" aria-labelledby="doctor-leave-heading">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h2 id="doctor-leave-heading" class="cb-section-title">Doctor Leave</h2>
+        <span class="cb-section-count">@Model.Leaves.Count</span>
     </div>
-</div>
 
-<div class="card">
-    <div class="card-header fw-semibold">Doctor Leave</div>
-    <div class="card-body">
-        <form method="post" asp-page-handler="AddLeave" asp-route-id="@Model.Doctor.Id" class="row g-2 align-items-end mb-4">
-            <div class="col-12 col-sm-6 col-md-3">
-                <label asp-for="NewLeave.StartDate" class="form-label">Start Date</label>
-                <input asp-for="NewLeave.StartDate" asp-format="{0:yyyy-MM-dd}" type="date" class="form-control" />
-                <span asp-validation-for="NewLeave.StartDate" class="text-danger small"></span>
-            </div>
-            <div class="col-12 col-sm-6 col-md-3">
-                <label asp-for="NewLeave.EndDate" class="form-label">End Date</label>
-                <input asp-for="NewLeave.EndDate" asp-format="{0:yyyy-MM-dd}" type="date" class="form-control" />
-                <span asp-validation-for="NewLeave.EndDate" class="text-danger small"></span>
-            </div>
-            <div class="col-12 col-md-4">
-                <label asp-for="NewLeave.Reason" class="form-label">Reason</label>
-                <input asp-for="NewLeave.Reason" class="form-control" placeholder="e.g., Annual leave, Medical conference" />
-                <span asp-validation-for="NewLeave.Reason" class="text-danger small"></span>
-            </div>
-            <div class="col-12 col-md-2">
-                <button type="submit" class="btn btn-outline-primary w-100">Add Leave</button>
-            </div>
-        </form>
+    <form method="post" asp-page-handler="AddLeave" asp-route-id="@Model.Doctor.Id" class="row g-3 align-items-end mb-4">
+        <div class="col-12 col-sm-6 col-md-3">
+            <label asp-for="NewLeave.StartDate" class="form-label">Start Date</label>
+            <input asp-for="NewLeave.StartDate" asp-format="{0:yyyy-MM-dd}" type="date" class="form-control" />
+            <span asp-validation-for="NewLeave.StartDate" class="text-danger small"></span>
+        </div>
+        <div class="col-12 col-sm-6 col-md-3">
+            <label asp-for="NewLeave.EndDate" class="form-label">End Date</label>
+            <input asp-for="NewLeave.EndDate" asp-format="{0:yyyy-MM-dd}" type="date" class="form-control" />
+            <span asp-validation-for="NewLeave.EndDate" class="text-danger small"></span>
+        </div>
+        <div class="col-12 col-md-4">
+            <label asp-for="NewLeave.Reason" class="form-label">Reason</label>
+            <input asp-for="NewLeave.Reason" class="form-control" placeholder="e.g., Annual leave, Medical conference" />
+            <span asp-validation-for="NewLeave.Reason" class="text-danger small"></span>
+        </div>
+        <div class="col-12 col-md-2">
+            <button type="submit" class="btn btn-outline-primary w-100">Add Leave</button>
+        </div>
+    </form>
 
-        @if (Model.Leaves.Count == 0)
-        {
-            <div class="alert alert-info mb-0">No leave entries scheduled for this doctor.</div>
-        }
-        else
-        {
+    @if (Model.Leaves.Count == 0)
+    {
+        <div class="cb-empty-inline">No leave entries scheduled for this doctor.</div>
+    }
+    else
+    {
+        <div class="cb-table-card">
             <div class="table-responsive">
-                <table class="table table-striped align-middle mb-0 responsive-cards">
+                <table class="table cb-table-clean align-middle mb-0 responsive-cards">
                     <thead>
                         <tr>
                             <th>Dates</th>
@@ -165,32 +171,34 @@
                                 ? leave.StartDate.ToString("yyyy-MM-dd")
                                 : $"{leave.StartDate:yyyy-MM-dd} – {leave.EndDate:yyyy-MM-dd}";
                             <tr>
-                                <td data-label="Dates" class="text-nowrap">@dateLabel</td>
+                                <td data-label="Dates" class="text-lg-nowrap fw-semibold">@dateLabel</td>
                                 <td data-label="Reason">@leave.Reason</td>
                                 <td data-label="Affected Appointments">
                                     @if (affectedCount > 0)
                                     {
-                                        <span class="badge bg-warning text-dark">@affectedCount affected</span>
+                                        <span class="badge bg-warning">@affectedCount affected</span>
                                     }
                                     else
                                     {
-                                        <span class="badge bg-light text-dark border">None</span>
+                                        <span class="badge bg-light">None</span>
                                     }
                                 </td>
                                 <td class="text-end text-nowrap actions-cell">
-                                    <form method="post" asp-page-handler="DeleteLeave" asp-route-id="@Model.Doctor.Id" asp-route-leaveId="@leave.Id"
-                                          class="d-md-inline" onsubmit="return confirm('Remove this leave entry?');">
-                                        <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
-                                    </form>
+                                    <div class="cb-table-actions">
+                                        <form method="post" asp-page-handler="DeleteLeave" asp-route-id="@Model.Doctor.Id" asp-route-leaveId="@leave.Id"
+                                              class="d-md-inline" onsubmit="return confirm('Remove this leave entry?');">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                         }
                     </tbody>
                 </table>
             </div>
-        }
-    </div>
-</div>
+        </div>
+    }
+</section>
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
@@ -199,8 +207,7 @@
             function syncRow(row) {
                 var checkbox = row.querySelector('[data-working-toggle]');
                 var working = checkbox && checkbox.checked;
-                row.classList.toggle('bg-light', !working);
-                row.classList.toggle('text-muted', !working);
+                row.classList.toggle('is-day-off', !working);
                 row.querySelectorAll('[data-day-time]').forEach(function (input) {
                     input.readOnly = !working;
                     input.tabIndex = working ? 0 : -1;

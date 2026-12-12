@@ -4,16 +4,21 @@
     var currentPage = ViewContext.RouteData.Values["page"]?.ToString() ?? string.Empty;
     var isAuthenticated = User.Identity?.IsAuthenticated == true;
     var isAdmin = User.IsInRole(Roles.Admin);
+    var isStaff = User.IsInRole(Roles.Staff);
     var isStaffOrAdmin = User.IsStaffOrAdmin();
-    var roleLabel = isAdmin ? Roles.Admin : User.IsInRole(Roles.Staff) ? Roles.Staff : Roles.Patient;
+    var roleLabel = isAdmin ? Roles.Admin : isStaff ? Roles.Staff : Roles.Patient;
+    var roleClass = isAdmin ? "cb-role-admin" : isStaff ? "cb-role-staff" : "cb-role-patient";
 
-    string NavClass(string prefix, bool exact = false)
-    {
-        var active = exact
+    bool IsNavActive(string prefix, bool exact = false) =>
+        exact
             ? string.Equals(currentPage, prefix, StringComparison.OrdinalIgnoreCase)
             : currentPage.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
-        return active ? "nav-link active fw-semibold" : "nav-link";
-    }
+
+    string NavClass(string prefix, bool exact = false) =>
+        IsNavActive(prefix, exact) ? "nav-link active" : "nav-link";
+
+    string? AriaCurrent(string prefix, bool exact = false) =>
+        IsNavActive(prefix, exact) ? "page" : null;
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -30,29 +35,31 @@
       data-clinic-tz="@ClinicClock.IanaTimeZoneId"
       data-clinic-now-utc-ms="@ClinicClock.UtcNowOffset.ToUnixTimeMilliseconds()"
       data-clinic-offset-minutes="@((int)ClinicClock.CurrentUtcOffset.TotalMinutes)">
-    <header>
-        <nav class="navbar navbar-expand-md navbar-light bg-white border-bottom box-shadow mb-3">
+    <a class="cb-skip-link" href="#main-content">Skip to main content</a>
+
+    <header class="sticky-top">
+        <nav class="navbar navbar-expand-md navbar-light cb-navbar" aria-label="Primary navigation">
             <div class="container">
-                <a class="navbar-brand fw-semibold" asp-area="" asp-page="/Index">ClinicBooking</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
+                <a class="navbar-brand cb-brand" asp-area="" asp-page="/Index">ClinicBooking</a>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarSupportedContent" aria-controls="navbarSupportedContent"
                         aria-expanded="false" aria-label="Toggle navigation">
                     <span class="navbar-toggler-icon"></span>
                 </button>
-                <div class="navbar-collapse collapse justify-content-between">
-                    <ul class="navbar-nav me-auto">
+                <div id="navbarSupportedContent" class="navbar-collapse collapse justify-content-between">
+                    <ul class="navbar-nav cb-nav-main me-auto">
                         @if (isAuthenticated && isStaffOrAdmin)
                         {
                             <li class="nav-item">
-                                <a class="@NavClass("/Index", exact: true)" asp-area="" asp-page="/Index">Dashboard</a>
+                                <a class="@NavClass("/Index", exact: true)" aria-current="@AriaCurrent("/Index", exact: true)" asp-area="" asp-page="/Index">Dashboard</a>
                             </li>
                             <li class="nav-item">
-                                <a class="@NavClass("/Appointments")" asp-area="" asp-page="/Appointments/Index">Appointments</a>
+                                <a class="@NavClass("/Appointments")" aria-current="@AriaCurrent("/Appointments")" asp-area="" asp-page="/Appointments/Index">Appointments</a>
                             </li>
                             <li class="nav-item">
-                                <a class="@NavClass("/Patients")" asp-area="" asp-page="/Patients/Index">Patients</a>
+                                <a class="@NavClass("/Patients")" aria-current="@AriaCurrent("/Patients")" asp-area="" asp-page="/Patients/Index">Patients</a>
                             </li>
                             <li class="nav-item">
-                                <a class="@NavClass("/Doctors")" asp-area="" asp-page="/Doctors/Index">Doctors</a>
+                                <a class="@NavClass("/Doctors")" aria-current="@AriaCurrent("/Doctors")" asp-area="" asp-page="/Doctors/Index">Doctors</a>
                             </li>
                             @if (isAdmin)
                             {
@@ -61,14 +68,14 @@
                                     currentPage.StartsWith("/Holidays", StringComparison.OrdinalIgnoreCase) ||
                                     currentPage.StartsWith("/Staff", StringComparison.OrdinalIgnoreCase);
                                 <li class="nav-item dropdown">
-                                    <a class="nav-link dropdown-toggle @(manageActive ? "active fw-semibold" : "")"
+                                    <a class="nav-link dropdown-toggle @(manageActive ? "active" : "")"
                                        href="#" id="adminManageDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                                         Manage
                                     </a>
                                     <ul class="dropdown-menu" aria-labelledby="adminManageDropdown">
-                                        <li><a class="dropdown-item @(currentPage.StartsWith("/ClinicServices", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-area="" asp-page="/ClinicServices/Index">Services</a></li>
-                                        <li><a class="dropdown-item @(currentPage.StartsWith("/Holidays", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-area="" asp-page="/Holidays/Index">Holidays</a></li>
-                                        <li><a class="dropdown-item @(currentPage.StartsWith("/Staff", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-area="" asp-page="/Staff/Index">Staff Accounts</a></li>
+                                        <li><a class="dropdown-item @(currentPage.StartsWith("/ClinicServices", StringComparison.OrdinalIgnoreCase) ? "active" : "")" aria-current="@AriaCurrent("/ClinicServices")" asp-area="" asp-page="/ClinicServices/Index">Services</a></li>
+                                        <li><a class="dropdown-item @(currentPage.StartsWith("/Holidays", StringComparison.OrdinalIgnoreCase) ? "active" : "")" aria-current="@AriaCurrent("/Holidays")" asp-area="" asp-page="/Holidays/Index">Holidays</a></li>
+                                        <li><a class="dropdown-item @(currentPage.StartsWith("/Staff", StringComparison.OrdinalIgnoreCase) ? "active" : "")" aria-current="@AriaCurrent("/Staff")" asp-area="" asp-page="/Staff/Index">Staff Accounts</a></li>
                                     </ul>
                                 </li>
                             }
@@ -76,39 +83,46 @@
                         else if (isAuthenticated)
                         {
                             <li class="nav-item">
-                                <a class="@NavClass("/Index", exact: true)" asp-area="" asp-page="/Index">Dashboard</a>
+                                <a class="@NavClass("/Index", exact: true)" aria-current="@AriaCurrent("/Index", exact: true)" asp-area="" asp-page="/Index">Dashboard</a>
                             </li>
                             <li class="nav-item">
-                                <a class="@NavClass("/Appointments/Index", exact: true)" asp-area="" asp-page="/Appointments/Index">My Appointments</a>
+                                <a class="@NavClass("/Appointments/Index", exact: true)" aria-current="@AriaCurrent("/Appointments/Index", exact: true)" asp-area="" asp-page="/Appointments/Index">My Appointments</a>
                             </li>
                             <li class="nav-item">
-                                <a class="@NavClass("/Appointments/Create", exact: true)" asp-area="" asp-page="/Appointments/Create">Book Appointment</a>
+                                <a class="@NavClass("/Appointments/Create", exact: true)" aria-current="@AriaCurrent("/Appointments/Create", exact: true)" asp-area="" asp-page="/Appointments/Create">Book Appointment</a>
                             </li>
                             <li class="nav-item">
-                                <a class="@NavClass("/Patients")" asp-area="" asp-page="/Account/Profile">My Profile</a>
+                                <a class="@NavClass("/Patients")" aria-current="@AriaCurrent("/Patients")" asp-area="" asp-page="/Account/Profile">My Profile</a>
                             </li>
                         }
                     </ul>
                     <ul class="navbar-nav navbar-auth-bar align-items-md-center gap-md-2 flex-shrink-0">
                         @if (isAuthenticated)
                         {
-                            <li class="nav-item d-flex align-items-center gap-2 py-1 py-md-0">
-                                <span class="badge bg-light text-dark border">@roleLabel</span>
-                                <span class="navbar-text small text-break py-0 d-md-none d-lg-inline">@User.Identity?.Name</span>
+                            <li class="nav-item cb-auth-identity">
+                                <span class="cb-role-badge @roleClass">@roleLabel</span>
+                                <span class="navbar-text cb-user-email d-md-none d-lg-inline">@User.Identity?.Name</span>
                             </li>
                             <li class="nav-item">
                                 <form method="post" asp-area="" asp-page="/Account/Logout" class="d-md-inline">
-                                    <button type="submit" class="btn btn-outline-secondary btn-sm text-nowrap">Logout</button>
+                                    <button type="submit" class="btn btn-outline-secondary btn-sm text-nowrap">
+                                        <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                                            <polyline points="16 17 21 12 16 7" />
+                                            <line x1="21" y1="12" x2="9" y2="12" />
+                                        </svg>
+                                        Logout
+                                    </button>
                                 </form>
                             </li>
                         }
                         else
                         {
                             <li class="nav-item">
-                                <a class="@NavClass("/Account/Login", exact: true)" asp-area="" asp-page="/Account/Login">Login</a>
+                                <a class="@NavClass("/Account/Login", exact: true)" aria-current="@AriaCurrent("/Account/Login", exact: true)" asp-area="" asp-page="/Account/Login">Login</a>
                             </li>
                             <li class="nav-item">
-                                <a class="@NavClass("/Account/Register", exact: true)" asp-area="" asp-page="/Account/Register">Register</a>
+                                <a class="@NavClass("/Account/Register", exact: true)" aria-current="@AriaCurrent("/Account/Register", exact: true)" asp-area="" asp-page="/Account/Register">Register</a>
                             </li>
                         }
                     </ul>
@@ -116,26 +130,41 @@
             </div>
         </nav>
     </header>
+
     <div class="container flex-grow-1">
-        <main role="main" class="pb-4">
+        <main id="main-content" role="main" class="cb-main" tabindex="-1">
             @if (TempData["StatusMessage"] is string statusMessage)
             {
-                <div class="alert alert-success alert-dismissible fade show" role="alert">
-                    @statusMessage
+                <div class="alert alert-success alert-dismissible fade show cb-alert" role="status" aria-live="polite">
+                    <svg class="cb-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="m9 12 2 2 4-4" />
+                    </svg>
+                    <div class="cb-alert-body">@statusMessage</div>
                     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
                 </div>
             }
             @if (TempData["WarningMessage"] is string warningMessage)
             {
-                <div class="alert alert-warning alert-dismissible fade show" role="alert">
-                    @warningMessage
+                <div class="alert alert-warning alert-dismissible fade show cb-alert" role="alert">
+                    <svg class="cb-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+                        <line x1="12" y1="9" x2="12" y2="13" />
+                        <line x1="12" y1="17" x2="12.01" y2="17" />
+                    </svg>
+                    <div class="cb-alert-body">@warningMessage</div>
                     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
                 </div>
             }
             @if (TempData["ErrorMessage"] is string errorMessage)
             {
-                <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                    @errorMessage
+                <div class="alert alert-danger alert-dismissible fade show cb-alert" role="alert">
+                    <svg class="cb-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" />
+                        <line x1="12" y1="8" x2="12" y2="12" />
+                        <line x1="12" y1="16" x2="12.01" y2="16" />
+                    </svg>
+                    <div class="cb-alert-body">@errorMessage</div>
                     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
                 </div>
             }
@@ -144,9 +173,24 @@
         </main>
     </div>
 
-    <footer class="border-top footer text-muted mt-auto py-3">
-        <div class="container small">
-            &copy; 2026 - ClinicBooking &middot; Demo app (fake data only)
+    <footer class="footer cb-footer mt-auto">
+        <div class="container">
+            <div class="cb-footer-inner">
+                <div class="cb-footer-brand">
+                    <span>&copy; 2026 ClinicBooking</span>
+                    <span class="cb-footer-sep" aria-hidden="true">&middot;</span>
+                    <span>Demo prototype (fake data only)</span>
+                </div>
+                <div class="cb-footer-meta">
+                    <span class="cb-tz-pill">
+                        <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="9" />
+                            <polyline points="12 7 12 12 15 14" />
+                        </svg>
+                        Clinic time: @ClinicClock.IanaTimeZoneId
+                    </span>
+                </div>
+            </div>
         </div>
     </footer>
 

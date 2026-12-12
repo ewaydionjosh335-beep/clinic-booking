@@ -1,4 +1,39 @@
-﻿// Please see documentation at https://learn.microsoft.com/aspnet/core/client-side/bundling-and-minification
-// for details on configuring this project to bundle and minify static web assets.
+﻿// ClinicBooking progressive UI helpers (zero external frameworks)
 
-// Write your JavaScript code.
+(function () {
+    function resetSubmitButtons() {
+        document.querySelectorAll('button[data-cb-submitting="true"]').forEach(function (btn) {
+            btn.removeAttribute("data-cb-submitting");
+            btn.classList.remove("is-loading");
+            btn.removeAttribute("aria-busy");
+            btn.disabled = false;
+        });
+    }
+
+    document.addEventListener("submit", function (event) {
+        var form = event.target;
+        if (!form || form.tagName !== "FORM") return;
+        var method = (form.getAttribute("method") || "get").toLowerCase();
+        if (method !== "post") return;
+        if (event.defaultPrevented) return;
+
+        if (window.jQuery && typeof window.jQuery(form).valid === "function") {
+            var validator = window.jQuery.data(form, "validator");
+            if (validator && !window.jQuery(form).valid()) {
+                return;
+            }
+        }
+
+        var submitter = event.submitter || form.querySelector('button[type="submit"]:not(:disabled)');
+        if (!submitter || submitter.disabled) return;
+
+        submitter.setAttribute("data-cb-submitting", "true");
+        submitter.classList.add("is-loading");
+        submitter.setAttribute("aria-busy", "true");
+        window.setTimeout(function () {
+            submitter.disabled = true;
+        }, 0);
+    });
+
+    window.addEventListener("pageshow", resetSubmitButtons);
+})();

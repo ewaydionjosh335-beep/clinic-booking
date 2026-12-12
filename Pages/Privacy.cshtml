@@ -3,6 +3,22 @@
 @{
     ViewData["Title"] = "Privacy Policy";
 }
-<h1>@ViewData["Title"]</h1>
 
-<p>Use this page to detail your site's privacy policy.</p>
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">@ViewData["Title"]</h1>
+        <p class="cb-page-subtitle">Demo prototype data handling notice.</p>
+    </div>
+    <div class="page-actions">
+        <a asp-page="/Index" class="btn btn-outline-secondary">Back to Dashboard</a>
+    </div>
+</div>
+
+<div class="cb-detail-card">
+    <p class="mb-2">
+        ClinicBooking is a local clinic scheduling prototype using SQLite and seeded fake data.
+    </p>
+    <p class="text-muted mb-0">
+        Do not enter or store real patient medical records or personally identifiable information (PHI/PII) in this environment.
+    </p>
+</div>

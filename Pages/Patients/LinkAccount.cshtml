@@ -4,68 +4,69 @@
     ViewData["Title"] = "Link Patient Login";
 }
 
-<h1>Link Patient Login</h1>
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">Link Patient Login</h1>
+        <p class="cb-page-subtitle">Connect a portal login account to this patient record.</p>
+    </div>
+    <div class="page-actions">
+        <a asp-page="./Details" asp-route-id="@Model.Patient.Id" class="btn btn-outline-secondary">Back to Details</a>
+    </div>
+</div>
 
-<p class="text-muted mt-2">
-    <strong>Patient:</strong> @Model.Patient.FirstName @Model.Patient.LastName (@Model.Patient.Email)
-</p>
+<div class="cb-context-strip">
+    <span>Patient: <strong>@Model.Patient.FirstName @Model.Patient.LastName</strong></span>
+    <span>Email: <strong>@Model.Patient.Email</strong></span>
+</div>
 
 @if (!string.IsNullOrEmpty(Model.Patient.UserId))
 {
-    <div class="alert alert-info">
+    <div class="alert alert-info mb-4">
         This patient is already linked to login account <strong>@(Model.Patient.User?.Email ?? Model.Patient.UserId)</strong>.
     </div>
-    <a asp-page="./Details" asp-route-id="@Model.Patient.Id" class="btn btn-secondary">Back to Details</a>
+    <a asp-page="./Details" asp-route-id="@Model.Patient.Id" class="btn btn-outline-secondary">Back to Details</a>
 }
 else
 {
-    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger mb-4" role="alert"></div>
 
-    <div class="row g-4 mt-1">
+    <div class="row g-4">
         <div class="col-md-6">
-            <div class="card h-100">
-                <div class="card-body">
-                    <h2 class="h5 card-title">Create &amp; Link New Login</h2>
-                    <p class="text-muted small">
-                        Creates a Patient login using <strong>@Model.Patient.Email</strong> and links it to this record.
-                    </p>
-                    <form method="post" asp-page-handler="CreateLogin" asp-route-id="@Model.Patient.Id">
-                        <div class="mb-3">
-                            <label asp-for="NewPassword" class="form-label">Temporary Password</label>
-                            <input asp-for="NewPassword" class="form-control" autocomplete="new-password" />
-                            <span asp-validation-for="NewPassword" class="text-danger"></span>
-                        </div>
-                        <div class="form-actions">
-                            <button type="submit" class="btn btn-primary">Create &amp; Link Login</button>
-                        </div>
-                    </form>
-                </div>
+            <div class="cb-form-card h-100">
+                <h2 class="h3 mb-2">Create &amp; Link New Login</h2>
+                <p class="text-muted small mb-4">
+                    Creates a Patient login using <strong>@Model.Patient.Email</strong> and links it to this record.
+                </p>
+                <form method="post" asp-page-handler="CreateLogin" asp-route-id="@Model.Patient.Id">
+                    <div class="mb-3">
+                        <label asp-for="NewPassword" class="form-label">Temporary Password</label>
+                        <input asp-for="NewPassword" class="form-control" autocomplete="new-password" />
+                        <span asp-validation-for="NewPassword" class="text-danger"></span>
+                    </div>
+                    <div class="cb-form-actions">
+                        <button type="submit" class="btn btn-primary">Create &amp; Link Login</button>
+                    </div>
+                </form>
             </div>
         </div>
 
         <div class="col-md-6">
-            <div class="card h-100">
-                <div class="card-body">
-                    <h2 class="h5 card-title">Link Existing Account</h2>
-                    <p class="text-muted small">
-                        Links an existing unlinked login account by email to this patient record.
-                    </p>
-                    <form method="post" asp-page-handler="LinkExisting" asp-route-id="@Model.Patient.Id">
-                        <div class="mb-3">
-                            <label asp-for="ExistingUserEmail" class="form-label">Account Email</label>
-                            <input asp-for="ExistingUserEmail" type="email" class="form-control" />
-                            <span asp-validation-for="ExistingUserEmail" class="text-danger"></span>
-                        </div>
-                        <div class="form-actions">
-                            <button type="submit" class="btn btn-outline-primary">Link Existing Account</button>
-                        </div>
-                    </form>
-                </div>
+            <div class="cb-form-card h-100">
+                <h2 class="h3 mb-2">Link Existing Account</h2>
+                <p class="text-muted small mb-4">
+                    Links an existing unlinked login account by email to this patient record.
+                </p>
+                <form method="post" asp-page-handler="LinkExisting" asp-route-id="@Model.Patient.Id">
+                    <div class="mb-3">
+                        <label asp-for="ExistingUserEmail" class="form-label">Account Email</label>
+                        <input asp-for="ExistingUserEmail" type="email" class="form-control" />
+                        <span asp-validation-for="ExistingUserEmail" class="text-danger"></span>
+                    </div>
+                    <div class="cb-form-actions">
+                        <button type="submit" class="btn btn-outline-primary">Link Existing Account</button>
+                    </div>
+                </form>
             </div>
         </div>
-    </div>
-
-    <div class="mt-3 form-actions">
-        <a asp-page="./Details" asp-route-id="@Model.Patient.Id" class="btn btn-secondary">Back to Details</a>
     </div>
 }

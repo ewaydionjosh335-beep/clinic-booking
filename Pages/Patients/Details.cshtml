@@ -6,54 +6,74 @@
     var isStaffOrAdmin = User.IsStaffOrAdmin();
 }
 
-<h1>Patient Details</h1>
-
-<dl class="row mt-3">
-    <dt class="col-sm-3">First Name</dt>
-    <dd class="col-sm-9">@Model.Patient.FirstName</dd>
-
-    <dt class="col-sm-3">Last Name</dt>
-    <dd class="col-sm-9">@Model.Patient.LastName</dd>
-
-    <dt class="col-sm-3">Email</dt>
-    <dd class="col-sm-9">@Model.Patient.Email</dd>
-
-    <dt class="col-sm-3">Phone</dt>
-    <dd class="col-sm-9">@Model.Patient.Phone</dd>
-
-    <dt class="col-sm-3">Date of Birth</dt>
-    <dd class="col-sm-9">@Model.Patient.DateOfBirth.ToString("yyyy-MM-dd")</dd>
-
-    <dt class="col-sm-3">Created At (UTC)</dt>
-    <dd class="col-sm-9">@Model.Patient.CreatedAt.ToString("yyyy-MM-dd HH:mm")</dd>
-
-    <dt class="col-sm-3">Login Account</dt>
-    <dd class="col-sm-9">
-        @if (!string.IsNullOrEmpty(Model.Patient.UserId))
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">@Model.Patient.FirstName @Model.Patient.LastName</h1>
+        <p class="cb-page-subtitle">@Model.Patient.Email</p>
+    </div>
+    <div class="page-actions">
+        <a asp-page="./Edit" asp-route-id="@Model.Patient.Id" class="btn btn-primary">Edit Profile</a>
+        @if (isStaffOrAdmin)
         {
-            <span class="badge bg-success">Linked</span>
-            <span class="ms-1">@Model.Patient.User?.Email</span>
+            <a asp-page="./Delete" asp-route-id="@Model.Patient.Id" class="btn btn-outline-danger">Delete</a>
+            <a asp-page="./Index" class="btn btn-outline-secondary">Back to List</a>
         }
         else
         {
-            <span class="badge bg-secondary">Not linked</span>
-            @if (isStaffOrAdmin)
-            {
-                <a asp-page="./LinkAccount" asp-route-id="@Model.Patient.Id" class="btn btn-sm btn-outline-primary d-flex d-md-inline-flex mt-2 mt-md-0 ms-md-2">Link Account</a>
-            }
+            <a asp-page="/Index" class="btn btn-outline-secondary">Back to Dashboard</a>
         }
-    </dd>
-</dl>
+    </div>
+</div>
 
-<div class="mt-3 form-actions">
-    <a asp-page="./Edit" asp-route-id="@Model.Patient.Id" class="btn btn-primary">Edit</a>
-    @if (isStaffOrAdmin)
-    {
-        <a asp-page="./Delete" asp-route-id="@Model.Patient.Id" class="btn btn-outline-danger">Delete</a>
-        <a asp-page="./Index" class="btn btn-secondary">Back to List</a>
-    }
-    else
-    {
-        <a asp-page="/Index" class="btn btn-secondary">Back to Dashboard</a>
-    }
+<div class="cb-detail-card">
+    <dl class="cb-detail-grid">
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">First Name</dt>
+            <dd class="cb-detail-value">@Model.Patient.FirstName</dd>
+        </div>
+
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">Last Name</dt>
+            <dd class="cb-detail-value">@Model.Patient.LastName</dd>
+        </div>
+
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">Email</dt>
+            <dd class="cb-detail-value">@Model.Patient.Email</dd>
+        </div>
+
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">Phone</dt>
+            <dd class="cb-detail-value">@Model.Patient.Phone</dd>
+        </div>
+
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">Date of Birth</dt>
+            <dd class="cb-detail-value">@Model.Patient.DateOfBirth.ToString("yyyy-MM-dd")</dd>
+        </div>
+
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">Created At (UTC)</dt>
+            <dd class="cb-detail-value">@Model.Patient.CreatedAt.ToString("yyyy-MM-dd HH:mm")</dd>
+        </div>
+
+        <div class="cb-detail-item cb-detail-item-full">
+            <dt class="cb-detail-label">Login Account</dt>
+            <dd class="cb-detail-value d-flex flex-wrap align-items-center gap-2">
+                @if (!string.IsNullOrEmpty(Model.Patient.UserId))
+                {
+                    <span class="badge bg-success">Linked</span>
+                    <span class="text-muted">@Model.Patient.User?.Email</span>
+                }
+                else
+                {
+                    <span class="badge bg-secondary">Not linked</span>
+                    @if (isStaffOrAdmin)
+                    {
+                        <a asp-page="./LinkAccount" asp-route-id="@Model.Patient.Id" class="btn btn-sm btn-outline-primary">Link Account</a>
+                    }
+                }
+            </dd>
+        </div>
+    </dl>
 </div>

@@ -24,12 +24,12 @@ public static class AppointmentStatusExtensions
     public static string ToBadgeClass(this AppointmentStatus status) =>
         status switch
         {
-            AppointmentStatus.Pending => "bg-warning text-dark",
-            AppointmentStatus.Confirmed => "bg-primary",
-            AppointmentStatus.Completed => "bg-success",
-            AppointmentStatus.Cancelled => "bg-secondary",
-            AppointmentStatus.NoShow => "bg-danger",
-            _ => "bg-secondary"
+            AppointmentStatus.Pending => "cb-status-badge cb-status-pending",
+            AppointmentStatus.Confirmed => "cb-status-badge cb-status-confirmed",
+            AppointmentStatus.Completed => "cb-status-badge cb-status-completed",
+            AppointmentStatus.Cancelled => "cb-status-badge cb-status-cancelled",
+            AppointmentStatus.NoShow => "cb-status-badge cb-status-noshow",
+            _ => "cb-status-badge cb-status-cancelled"
         };
 }
 
