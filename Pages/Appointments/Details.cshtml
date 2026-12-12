@@ -58,6 +58,22 @@
 
     <dt class="col-sm-3">Created At (UTC)</dt>
     <dd class="col-sm-9">@Model.Appointment.CreatedAt.ToString("yyyy-MM-dd HH:mm")</dd>
+
+    @if (isStaffOrAdmin)
+    {
+        <dt class="col-sm-3">24h Reminder</dt>
+        <dd class="col-sm-9">
+            @if (Model.Appointment.ReminderSentAtUtc.HasValue)
+            {
+                <span class="badge bg-info text-dark">Sent</span>
+                <span class="text-muted ms-1">@Model.ToClinicTime(Model.Appointment.ReminderSentAtUtc.Value).ToString("yyyy-MM-dd HH:mm") (@Model.ClinicTimeZoneId)</span>
+            }
+            else
+            {
+                <span class="text-muted">Not sent yet</span>
+            }
+        </dd>
+    }
 </dl>
 
 @if (!isStaffOrAdmin && status.IsActive() && !Model.CanModify)

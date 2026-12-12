@@ -11,6 +11,8 @@ public sealed class ClinicOptions
     public int BookingWindowDays { get; set; } = 60;
     public int SlotIntervalMinutes { get; set; } = 15;
     public int PatientModifyCutoffHours { get; set; } = 24;
+    public int ReminderLeadHours { get; set; } = 24;
+    public int ReminderPollIntervalMinutes { get; set; } = 5;
 }
 
 public class ClinicClock

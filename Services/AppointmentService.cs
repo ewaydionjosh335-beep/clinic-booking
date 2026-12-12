@@ -540,6 +540,7 @@ public class AppointmentService(
 
             if (timeChanged)
             {
+                existing.ReminderSentAtUtc = null;
                 db.AppointmentStatusHistories.Add(new AppointmentStatusHistory
                 {
                     AppointmentId = existing.Id,
@@ -628,6 +629,7 @@ public class AppointmentService(
             var previousSlot = $"{existing.StartTime:yyyy-MM-dd HH:mm} – {existing.EndTime:HH:mm}";
             existing.StartTime = startTime;
             existing.EndTime = endTime;
+            existing.ReminderSentAtUtc = null;
             if (isPatientActor)
             {
                 existing.Status = AppointmentStatus.Pending;
@@ -735,6 +737,7 @@ public class AppointmentService(
             var previousSlot = $"{existing.StartTime:yyyy-MM-dd HH:mm} – {existing.EndTime:HH:mm}";
             existing.StartTime = newStartTime;
             existing.EndTime = newEndTime;
+            existing.ReminderSentAtUtc = null;
             if (isPatientActor)
             {
                 existing.Status = AppointmentStatus.Pending;

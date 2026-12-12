@@ -55,6 +55,8 @@ builder.Services.AddScoped<ClinicServiceCatalog>();
 builder.Services.AddScoped<ScheduleService>();
 builder.Services.AddScoped<AvailabilityService>();
 builder.Services.AddScoped<AppointmentService>();
+builder.Services.AddScoped<AppointmentReminderService>();
+builder.Services.AddHostedService<AppointmentReminderBackgroundService>();
 
 var app = builder.Build();
 

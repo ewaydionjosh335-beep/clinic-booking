@@ -73,6 +73,7 @@ public class Appointment
 
     public AppointmentStatus Status { get; set; } = AppointmentStatus.Confirmed;
     public DateTime CreatedAt { get; set; }
+    public DateTime? ReminderSentAtUtc { get; set; }
 
     public ICollection<AppointmentStatusHistory> StatusHistory { get; set; } = [];
 }

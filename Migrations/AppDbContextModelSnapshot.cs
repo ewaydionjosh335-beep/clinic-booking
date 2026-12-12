@@ -48,6 +48,9 @@ namespace ClinicBooking.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("ReminderSentAtUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("StartTime")
                         .HasColumnType("TEXT");
 
@@ -64,6 +67,8 @@ namespace ClinicBooking.Migrations
                     b.HasIndex("DoctorId", "StartTime");
 
                     b.HasIndex("PatientId", "StartTime");
+
+                    b.HasIndex("Status", "ReminderSentAtUtc", "StartTime");
 
                     b.ToTable("Appointments");
                 });

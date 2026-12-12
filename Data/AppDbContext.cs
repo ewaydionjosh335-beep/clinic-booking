@@ -34,6 +34,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             entity.HasIndex(a => a.BookingReference).IsUnique();
             entity.HasIndex(a => new { a.DoctorId, a.StartTime });
             entity.HasIndex(a => new { a.PatientId, a.StartTime });
+            entity.HasIndex(a => new { a.Status, a.ReminderSentAtUtc, a.StartTime });
 
             entity.HasOne(a => a.Patient)
                 .WithMany(p => p.Appointments)
