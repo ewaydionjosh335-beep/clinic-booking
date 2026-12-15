@@ -49,11 +49,17 @@ builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection(SmtpOpt
 builder.Services.AddScoped<IEmailService, SmtpEmailService>();
 builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<StaffService>();
+builder.Services.AddScoped<DoctorAccountService>();
 builder.Services.AddScoped<PatientService>();
 builder.Services.AddScoped<DoctorService>();
 builder.Services.AddScoped<ClinicServiceCatalog>();
 builder.Services.AddScoped<ScheduleService>();
 builder.Services.AddScoped<AvailabilityService>();
+builder.Services.AddScoped<CalendarService>();
+builder.Services.AddScoped<QueueService>();
+builder.Services.AddScoped<IcsCalendarService>();
+builder.Services.AddScoped<WaitlistService>();
+builder.Services.AddScoped<ReportService>();
 builder.Services.AddScoped<AppointmentService>();
 builder.Services.AddScoped<AppointmentReminderService>();
 builder.Services.AddHostedService<AppointmentReminderBackgroundService>();
@@ -100,7 +106,8 @@ if (isResetDemoCommand)
     Console.WriteLine(
         $"Demo data reset complete: {resetResult.SchedulesSeeded} schedule rows, " +
         $"{resetResult.LeavesSeeded} leave(s), {resetResult.HolidaysSeeded} holiday(s), " +
-        $"and {resetResult.AppointmentsSeeded} appointment(s) seeded with fresh dates.");
+        $"{resetResult.AppointmentsSeeded} appointment(s), {resetResult.DependentsSeeded} dependent(s), " +
+        $"and {resetResult.WaitlistEntriesSeeded} waitlist entry(ies) seeded with fresh dates.");
     return;
 }
 

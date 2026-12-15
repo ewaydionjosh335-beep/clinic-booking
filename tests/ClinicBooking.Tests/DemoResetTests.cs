@@ -33,18 +33,24 @@ public class DemoResetTests
         Assert.Equal(1, await db.ClinicHolidays.CountAsync());
         Assert.Equal(4, await db.ClinicServices.CountAsync());
 
-        // All 5 statuses represented, services linked, booking references unique, and status history recorded
+        // All 7 statuses represented, services linked, booking references unique, and status history recorded
         var appointments = await db.Appointments
             .AsNoTracking()
             .Include(a => a.StatusHistory)
             .ToListAsync();
 
-        Assert.Equal(8, appointments.Count);
+        Assert.Equal(11, appointments.Count);
         Assert.Contains(appointments, a => a.Status == AppointmentStatus.Pending);
         Assert.Contains(appointments, a => a.Status == AppointmentStatus.Confirmed);
+        Assert.Contains(appointments, a => a.Status == AppointmentStatus.Arrived);
+        Assert.Contains(appointments, a => a.Status == AppointmentStatus.InConsultation);
         Assert.Contains(appointments, a => a.Status == AppointmentStatus.Completed);
         Assert.Contains(appointments, a => a.Status == AppointmentStatus.Cancelled);
         Assert.Contains(appointments, a => a.Status == AppointmentStatus.NoShow);
+        Assert.Contains(appointments, a => a.QueueNumber.HasValue && a.ArrivedAtUtc.HasValue);
+        Assert.Equal(1, await db.Patients.CountAsync(p => p.GuardianUserId != null));
+        Assert.Equal(1, await db.WaitlistEntries.CountAsync());
+        Assert.NotNull((await db.Doctors.AsNoTracking().SingleAsync(d => d.Id == 1)).UserId);
         Assert.All(appointments, a =>
         {
             Assert.NotNull(a.ClinicServiceId);
@@ -103,7 +109,9 @@ public class DemoResetTests
             Assert.Equal(18, reset.SchedulesSeeded);
             Assert.Equal(1, reset.LeavesSeeded);
             Assert.Equal(1, reset.HolidaysSeeded);
-            Assert.Equal(8, reset.AppointmentsSeeded);
+            Assert.Equal(11, reset.AppointmentsSeeded);
+            Assert.Equal(1, reset.DependentsSeeded);
+            Assert.Equal(1, reset.WaitlistEntriesSeeded);
 
             // Backup preserves the stale pre-reset appointment.
             await using (var backupConn = new SqliteConnection(new SqliteConnectionStringBuilder
@@ -172,6 +180,7 @@ public class DemoResetTests
             {
                 ["SeedUsers:AdminPassword"] = "Admin#Pass123",
                 ["SeedUsers:StaffPassword"] = "Staff#Pass123",
+                ["SeedUsers:DoctorPassword"] = "Doctor#Pass123",
                 ["SeedUsers:PatientPassword"] = "Patient#Pass123"
             })
             .Build());

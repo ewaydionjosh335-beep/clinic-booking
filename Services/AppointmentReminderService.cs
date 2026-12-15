@@ -50,6 +50,9 @@ public class AppointmentReminderService(
             {
                 var appointment = await db.Appointments
                     .Include(a => a.Patient)
+                        .ThenInclude(p => p!.User)
+                    .Include(a => a.Patient)
+                        .ThenInclude(p => p!.GuardianUser)
                     .Include(a => a.Doctor)
                     .Include(a => a.ClinicService)
                     .FirstOrDefaultAsync(a => a.Id == appointmentId, cancellationToken);
@@ -68,6 +71,7 @@ public class AppointmentReminderService(
                     continue;
                 }
 
+                var recipientEmail = PatientService.ResolveNotificationEmail(appointment.Patient);
                 var patientName = $"{appointment.Patient.FirstName} {appointment.Patient.LastName}";
                 var refSuffix = string.IsNullOrWhiteSpace(appointment.BookingReference)
                     ? string.Empty
@@ -82,6 +86,7 @@ public class AppointmentReminderService(
 
                     This is a friendly reminder of your upcoming confirmed clinic appointment.
 
+                    Patient: {patientName}
                     Reference: {appointment.BookingReference}
                     Doctor: {appointment.Doctor.FullName} ({appointment.Doctor.Specialization})
                     {serviceLine}Date & Time: {appointment.StartTime:yyyy-MM-dd HH:mm} - {appointment.EndTime:HH:mm} ({clock.TimeZoneId})
@@ -95,7 +100,7 @@ public class AppointmentReminderService(
                     """;
 
                 await emailService.SendAsync(
-                    appointment.Patient.Email,
+                    recipientEmail,
                     patientName,
                     subject,
                     body,
@@ -109,7 +114,7 @@ public class AppointmentReminderService(
                     "Sent appointment reminder for AppointmentId={AppointmentId} ({Reference}) to {Email}",
                     appointment.Id,
                     appointment.BookingReference,
-                    appointment.Patient.Email);
+                    recipientEmail);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

@@ -256,7 +256,7 @@ public class BookingWorkflowTests : IDisposable
     }
 
     [Fact]
-    public async Task StaffCompleteAndMarkNoShow_RequireConfirmedStatus_AndRecordHistory()
+    public async Task StaffCompleteAndMarkNoShow_EnforceCheckInAndGraceRules_AndRecordHistory()
     {
         var pendingReq = await _appointments.BookSlotAsync(
             new SlotBookingRequest(1, 1, 1, NextMonday.ToDateTime(new TimeOnly(9, 0)), "Visit A"),
@@ -271,11 +271,19 @@ public class BookingWorkflowTests : IDisposable
         var noShowPending = await _appointments.MarkNoShowAsync(pendingReq.AppointmentId.Value);
         Assert.False(noShowPending.Success);
 
-        // Confirm both, then mark one Completed and one NoShow.
+        // Confirm both.
         Assert.True((await _appointments.ConfirmAsync(pendingReq.AppointmentId.Value)).Success);
         Assert.True((await _appointments.ConfirmAsync(pendingReq2.AppointmentId!.Value)).Success);
 
+        // Advance to appointment day after the 15-minute No-Show grace period for both visits (10:20 Manila = 02:20 UTC).
+        _fakeTime.SetUtcNow(new DateTimeOffset(2026, 12, 14, 2, 20, 0, TimeSpan.Zero));
+
+        // Confirmed -> Arrived -> InConsultation -> Completed.
+        Assert.True((await _appointments.CheckInAsync(pendingReq.AppointmentId.Value, actor: "staff@clinic.example (Staff)")).Success);
+        Assert.True((await _appointments.StartConsultationAsync(pendingReq.AppointmentId.Value, actor: "staff@clinic.example (Staff)")).Success);
         Assert.True((await _appointments.CompleteAsync(pendingReq.AppointmentId.Value, actor: "admin@clinic.example (Admin)")).Success);
+
+        // Confirmed -> NoShow after start + 15 min grace.
         Assert.True((await _appointments.MarkNoShowAsync(pendingReq2.AppointmentId.Value, actor: "staff@clinic.example (Staff)")).Success);
 
         var completedAppt = await _appointments.GetByIdAsync(pendingReq.AppointmentId.Value);

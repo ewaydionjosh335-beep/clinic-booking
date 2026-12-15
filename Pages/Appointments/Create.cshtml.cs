@@ -2,19 +2,22 @@ using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using ClinicBooking.Models;
 using ClinicBooking.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace ClinicBooking.Pages.Appointments;
 
+[Authorize(Roles = Roles.AdminStaffOrPatient)]
 public class CreateModel(
     AppointmentService appointmentService,
     AvailabilityService availabilityService,
     PatientService patientService,
     DoctorService doctorService,
     ClinicServiceCatalog serviceCatalog,
-    ClinicClock clock) : PageModel
+    ClinicClock clock,
+    WaitlistService? waitlistService = null) : PageModel
 {
     [BindProperty]
     public Appointment Appointment { get; set; } = new();
@@ -23,6 +26,8 @@ public class CreateModel(
     public PatientSlotBookingInput PatientBooking { get; set; } = new();
 
     public SelectList? PatientOptions { get; private set; }
+    public SelectList? AccountPatientOptions { get; private set; }
+    public List<Patient> AccountPatients { get; private set; } = [];
     public SelectList DoctorOptions { get; private set; } = null!;
     public SelectList ServiceOptions { get; private set; } = null!;
     public List<ClinicService> ActiveServices { get; private set; } = [];
@@ -33,6 +38,7 @@ public class CreateModel(
     public DateOnly SelectedDate { get; private set; }
     public List<TimeSlot> AvailableSlots { get; private set; } = [];
     public BookableSlotsResult? PatientSlotsResult { get; private set; }
+    public bool CanJoinWaitlist { get; private set; }
     public DateOnly MinBookingDate => clock.Today;
     public DateOnly MaxBookingDate => clock.Today.AddDays(availabilityService.BookingWindowDays);
     public string NoticeLabel => AvailabilityService.FormatNoticeDuration(availabilityService.MinimumNoticeMinutes);
@@ -40,6 +46,9 @@ public class CreateModel(
 
     public class PatientSlotBookingInput
     {
+        [Display(Name = "Who is this for?")]
+        public int PatientId { get; set; }
+
         [Required(ErrorMessage = "Please select a service.")]
         [Range(1, int.MaxValue, ErrorMessage = "Please select a service.")]
         [Display(Name = "Service")]
@@ -63,21 +72,40 @@ public class CreateModel(
         public string Reason { get; set; } = string.Empty;
     }
 
-    public async Task<IActionResult> OnGetAsync(int? serviceId = null, int? doctorId = null, DateOnly? date = null)
+    public async Task<IActionResult> OnGetAsync(
+        int? serviceId = null,
+        int? doctorId = null,
+        DateOnly? date = null,
+        string? time = null,
+        int? patientId = null)
     {
         IsStaffOrAdmin = User.IsStaffOrAdmin();
-        Patient? ownPatient = null;
+        Patient? selectedAccountPatient = null;
 
         if (!IsStaffOrAdmin)
         {
-            ownPatient = await GetOwnPatientAsync();
-            if (ownPatient is null)
+            AccountPatients = await GetAccountPatientsAsync();
+            if (AccountPatients.Count == 0)
             {
                 return Forbid();
             }
 
-            Appointment.PatientId = ownPatient.Id;
-            CurrentPatientName = $"{ownPatient.FirstName} {ownPatient.LastName} ({ownPatient.Email})";
+            if (patientId.HasValue)
+            {
+                selectedAccountPatient = AccountPatients.FirstOrDefault(p => p.Id == patientId.Value);
+                if (selectedAccountPatient is null)
+                {
+                    return Forbid();
+                }
+            }
+            else
+            {
+                selectedAccountPatient = AccountPatients[0];
+            }
+
+            Appointment.PatientId = selectedAccountPatient.Id;
+            PatientBooking.PatientId = selectedAccountPatient.Id;
+            CurrentPatientName = FormatAccountPatientLabel(selectedAccountPatient);
         }
 
         var nextDay = clock.Today.AddDays(1);
@@ -88,8 +116,45 @@ public class CreateModel(
 
         if (IsStaffOrAdmin)
         {
-            Appointment.StartTime = nextDay.ToDateTime(new TimeOnly(9, 0));
-            Appointment.EndTime = nextDay.ToDateTime(new TimeOnly(9, 30));
+            var targetDate = date ?? nextDay;
+            var targetTime = new TimeOnly(9, 0);
+            if (!string.IsNullOrWhiteSpace(time) &&
+                TimeOnly.TryParseExact(time.Trim(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedTime))
+            {
+                targetTime = parsedTime;
+            }
+
+            if (doctorId.HasValue && doctorId.Value > 0)
+            {
+                Appointment.DoctorId = doctorId.Value;
+            }
+
+            if (patientId.HasValue && patientId.Value > 0)
+            {
+                Appointment.PatientId = patientId.Value;
+            }
+
+            var defaultDuration = 30;
+            if (serviceId.HasValue && serviceId.Value > 0)
+            {
+                var svc = await serviceCatalog.GetByIdAsync(serviceId.Value);
+                if (svc is not null && svc.IsActive)
+                {
+                    Appointment.ClinicServiceId = svc.Id;
+                    defaultDuration = svc.DurationMinutes;
+                }
+            }
+
+            var startDateTime = targetDate.ToDateTime(targetTime);
+            var clinicCloseDateTime = targetDate.ToDateTime(ScheduleService.ClinicClose);
+            var endDateTime = startDateTime.AddMinutes(defaultDuration);
+            if (endDateTime > clinicCloseDateTime && startDateTime < clinicCloseDateTime)
+            {
+                endDateTime = clinicCloseDateTime;
+            }
+
+            Appointment.StartTime = startDateTime;
+            Appointment.EndTime = endDateTime;
         }
         else
         {
@@ -106,26 +171,38 @@ public class CreateModel(
 
         await LoadDropdownsAsync();
 
-        if (!IsStaffOrAdmin && PatientBooking.ServiceId > 0 && PatientBooking.DoctorId > 0)
+        if (!IsStaffOrAdmin && PatientBooking.ServiceId > 0 && PatientBooking.DoctorId > 0 && selectedAccountPatient is not null)
         {
-            await LoadPatientSlotsAsync(ownPatient!.Id);
+            await LoadPatientSlotsAsync(selectedAccountPatient.Id);
         }
 
         return Page();
     }
 
-    public async Task<IActionResult> OnGetSlotsAsync(int serviceId, int doctorId, DateOnly date)
+    public async Task<IActionResult> OnGetSlotsAsync(int serviceId, int doctorId, DateOnly date, int? patientId = null)
     {
-        int? patientId = null;
+        int? resolvedPatientId = null;
         if (!User.IsStaffOrAdmin())
         {
-            var ownPatient = await GetOwnPatientAsync();
-            if (ownPatient is null)
+            var accountPatients = await GetAccountPatientsAsync();
+            if (accountPatients.Count == 0)
             {
                 return Forbid();
             }
 
-            patientId = ownPatient.Id;
+            if (patientId.HasValue && patientId.Value > 0)
+            {
+                var target = accountPatients.FirstOrDefault(p => p.Id == patientId.Value);
+                if (target is null)
+                {
+                    return Forbid();
+                }
+                resolvedPatientId = target.Id;
+            }
+            else
+            {
+                resolvedPatientId = accountPatients[0].Id;
+            }
         }
 
         var service = await serviceCatalog.GetByIdAsync(serviceId);
@@ -134,6 +211,7 @@ public class CreateModel(
             return new JsonResult(new
             {
                 available = false,
+                canJoinWaitlist = false,
                 message = "Please select an active service.",
                 slots = Array.Empty<object>()
             });
@@ -143,12 +221,18 @@ public class CreateModel(
             doctorId,
             date,
             service.DurationMinutes,
-            patientId: patientId,
+            patientId: resolvedPatientId,
             enforceBookingWindow: true);
+
+        var canJoinWaitlist = !result.IsAvailable &&
+            result.Slots.Count == 0 &&
+            waitlistService is not null &&
+            await waitlistService.CanJoinWaitlistAsync(doctorId, serviceId, date, resolvedPatientId);
 
         return new JsonResult(new
         {
             available = result.IsAvailable,
+            canJoinWaitlist,
             message = result.Message,
             serviceName = service.Name,
             durationMinutes = service.DurationMinutes,
@@ -201,15 +285,77 @@ public class CreateModel(
         return RedirectToPage("./Index");
     }
 
-    private async Task<IActionResult> HandlePatientPostAsync()
+    public async Task<IActionResult> OnPostJoinWaitlistAsync()
     {
-        var ownPatient = await GetOwnPatientAsync();
-        if (ownPatient is null)
+        IsStaffOrAdmin = User.IsStaffOrAdmin();
+        if (IsStaffOrAdmin || waitlistService is null)
         {
             return Forbid();
         }
 
-        CurrentPatientName = $"{ownPatient.FirstName} {ownPatient.LastName} ({ownPatient.Email})";
+        AccountPatients = await GetAccountPatientsAsync();
+        if (AccountPatients.Count == 0)
+        {
+            return Forbid();
+        }
+
+        var selectedPatient = ResolveAuthorizedPatient(PatientBooking.PatientId);
+        if (selectedPatient is null)
+        {
+            return Forbid();
+        }
+
+        PatientBooking.PatientId = selectedPatient.Id;
+        CurrentPatientName = FormatAccountPatientLabel(selectedPatient);
+
+        foreach (var key in ModelState.Keys.Where(k => !k.StartsWith($"{nameof(PatientBooking)}.", StringComparison.Ordinal)).ToList())
+        {
+            ModelState.Remove(key);
+        }
+        ModelState.Remove($"{nameof(PatientBooking)}.{nameof(PatientSlotBookingInput.SlotStart)}");
+
+        if (!ModelState.IsValid)
+        {
+            await LoadDropdownsAsync();
+            await LoadPatientSlotsAsync(selectedPatient.Id);
+            return Page();
+        }
+
+        var joinResult = await waitlistService.JoinAsync(
+            selectedPatient.Id,
+            PatientBooking.DoctorId,
+            PatientBooking.ServiceId,
+            PatientBooking.Date,
+            PatientBooking.Reason);
+
+        if (!joinResult.Success)
+        {
+            ModelState.AddModelError(string.Empty, joinResult.Error ?? "Could not join waitlist.");
+            await LoadDropdownsAsync();
+            await LoadPatientSlotsAsync(selectedPatient.Id);
+            return Page();
+        }
+
+        TempData["StatusMessage"] = $"Joined the waitlist for {PatientBooking.Date:yyyy-MM-dd}. You will be notified if a matching slot opens.";
+        return RedirectToPage("/Waitlist/Index");
+    }
+
+    private async Task<IActionResult> HandlePatientPostAsync()
+    {
+        AccountPatients = await GetAccountPatientsAsync();
+        if (AccountPatients.Count == 0)
+        {
+            return Forbid();
+        }
+
+        var targetPatient = ResolveAuthorizedPatient(PatientBooking.PatientId);
+        if (targetPatient is null)
+        {
+            return Forbid();
+        }
+
+        PatientBooking.PatientId = targetPatient.Id;
+        CurrentPatientName = FormatAccountPatientLabel(targetPatient);
 
         // Never trust Appointment.* or unprefixed fallback keys on the patient slot flow.
         foreach (var key in ModelState.Keys.Where(k => !k.StartsWith($"{nameof(PatientBooking)}.", StringComparison.Ordinal)).ToList())
@@ -220,7 +366,7 @@ public class CreateModel(
         if (!ModelState.IsValid)
         {
             await LoadDropdownsAsync();
-            await LoadPatientSlotsAsync(ownPatient.Id);
+            await LoadPatientSlotsAsync(targetPatient.Id);
             return Page();
         }
 
@@ -233,7 +379,7 @@ public class CreateModel(
         {
             ModelState.AddModelError("PatientBooking.SlotStart", "Please select a valid available time slot.");
             await LoadDropdownsAsync();
-            await LoadPatientSlotsAsync(ownPatient.Id);
+            await LoadPatientSlotsAsync(targetPatient.Id);
             return Page();
         }
 
@@ -241,13 +387,13 @@ public class CreateModel(
         {
             ModelState.AddModelError("PatientBooking.SlotStart", "Selected time slot does not match the chosen date.");
             await LoadDropdownsAsync();
-            await LoadPatientSlotsAsync(ownPatient.Id);
+            await LoadPatientSlotsAsync(targetPatient.Id);
             return Page();
         }
 
         var result = await appointmentService.BookSlotAsync(
             new SlotBookingRequest(
-                ownPatient.Id,
+                targetPatient.Id,
                 PatientBooking.DoctorId,
                 PatientBooking.ServiceId,
                 slotStart,
@@ -260,7 +406,7 @@ public class CreateModel(
             ModelState.AddModelError(string.Empty, result.Error ?? "Could not book appointment.");
             PatientBooking.SlotStart = string.Empty;
             await LoadDropdownsAsync();
-            await LoadPatientSlotsAsync(ownPatient.Id);
+            await LoadPatientSlotsAsync(targetPatient.Id);
             return Page();
         }
 
@@ -274,10 +420,30 @@ public class CreateModel(
         return RedirectToPage("./Index");
     }
 
-    private async Task<Patient?> GetOwnPatientAsync()
+    private Patient? ResolveAuthorizedPatient(int requestedPatientId)
+    {
+        if (AccountPatients.Count == 0)
+        {
+            return null;
+        }
+
+        if (requestedPatientId <= 0)
+        {
+            return AccountPatients[0];
+        }
+
+        return AccountPatients.FirstOrDefault(p => p.Id == requestedPatientId);
+    }
+
+    private static string FormatAccountPatientLabel(Patient patient) =>
+        patient.IsDependent
+            ? $"{patient.FirstName} {patient.LastName} ({patient.Relationship ?? "Dependent"})"
+            : $"{patient.FirstName} {patient.LastName} (Myself)";
+
+    private async Task<List<Patient>> GetAccountPatientsAsync()
     {
         var userId = User.GetUserId();
-        return userId is null ? null : await patientService.GetByUserIdAsync(userId);
+        return userId is null ? [] : await patientService.GetAccountPatientsAsync(userId);
     }
 
     private async Task LoadPatientSlotsAsync(int patientId)
@@ -285,6 +451,7 @@ public class CreateModel(
         if (PatientBooking.ServiceId <= 0 || PatientBooking.DoctorId <= 0 || PatientBooking.Date == default)
         {
             PatientSlotsResult = null;
+            CanJoinWaitlist = false;
             return;
         }
 
@@ -292,6 +459,7 @@ public class CreateModel(
         if (service is null || !service.IsActive)
         {
             PatientSlotsResult = new BookableSlotsResult(false, "Selected service is not active.", []);
+            CanJoinWaitlist = false;
             return;
         }
 
@@ -301,6 +469,15 @@ public class CreateModel(
             service.DurationMinutes,
             patientId: patientId,
             enforceBookingWindow: true);
+
+        CanJoinWaitlist = !PatientSlotsResult.IsAvailable &&
+            PatientSlotsResult.Slots.Count == 0 &&
+            waitlistService is not null &&
+            await waitlistService.CanJoinWaitlistAsync(
+                PatientBooking.DoctorId,
+                PatientBooking.ServiceId,
+                PatientBooking.Date,
+                patientId);
     }
 
     private async Task LoadAvailabilityAsync()
@@ -324,8 +501,20 @@ public class CreateModel(
         {
             var patients = await patientService.GetAllAsync();
             PatientOptions = new SelectList(
-                patients.Select(p => new { p.Id, Label = $"{p.FirstName} {p.LastName} ({p.Email})" }),
+                patients.Select(p => new
+                {
+                    p.Id,
+                    Label = p.IsDependent
+                        ? $"{p.FirstName} {p.LastName} ({p.Relationship ?? "Dependent"} — {p.GuardianUser?.Email ?? p.Email})"
+                        : $"{p.FirstName} {p.LastName} ({p.Email})"
+                }),
                 "Id", "Label", Appointment.PatientId);
+        }
+        else if (AccountPatients.Count > 0)
+        {
+            AccountPatientOptions = new SelectList(
+                AccountPatients.Select(p => new { p.Id, Label = FormatAccountPatientLabel(p) }),
+                "Id", "Label", PatientBooking.PatientId);
         }
 
         var doctors = await doctorService.GetActiveAsync();

@@ -182,7 +182,7 @@ public class TimeZoneAndDatabaseTests
         Assert.Equal(new DateTime(2026, 12, 12, 9, 0, 0), marker.StartTime);
         Assert.Equal(new DateTime(2026, 12, 11, 16, 5, 0, DateTimeKind.Utc), marker.CreatedAt);
 
-        // Staff dashboard should show Manila's 2026-12-12 appointments (3 seeded for today).
+        // Staff dashboard should show Manila's 2026-12-12 appointments (6 seeded for today, including V6 check-ins).
         var clock = provider.GetRequiredService<ClinicClock>();
         var staffIndex = new Pages.IndexModel(
             provider.GetRequiredService<AppointmentService>(),
@@ -204,7 +204,7 @@ public class TimeZoneAndDatabaseTests
 
         await staffIndex.OnGetAsync();
         Assert.Equal(new DateOnly(2026, 12, 12), staffIndex.Today);
-        Assert.Equal(3, staffIndex.TodaysAppointments.Count);
+        Assert.Equal(6, staffIndex.TodaysAppointments.Count);
         Assert.All(staffIndex.TodaysAppointments, a => Assert.Equal(new DateOnly(2026, 12, 12), DateOnly.FromDateTime(a.StartTime)));
 
         // Patient dashboard at 00:05 Manila sees today's 09:00 appointment as upcoming.

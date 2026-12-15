@@ -1,3 +1,4 @@
+using System.Text;
 using ClinicBooking.Models;
 using ClinicBooking.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -8,11 +9,20 @@ namespace ClinicBooking.Pages.Appointments;
 public class DetailsModel(
     AppointmentService appointmentService,
     PatientService patientService,
-    ClinicClock clock) : PageModel
+    ClinicClock clock,
+    DoctorService? doctorService = null,
+    IcsCalendarService? icsCalendarService = null) : PageModel
 {
+    private readonly IcsCalendarService _icsCalendarService = icsCalendarService ?? new IcsCalendarService(clock);
     public Appointment Appointment { get; private set; } = null!;
     public bool CanModify { get; private set; }
+    public bool IsDoctor { get; private set; }
+    public bool CanCheckIn { get; private set; }
+    public bool CanStartConsultation { get; private set; }
+    public bool CanComplete { get; private set; }
+    public bool CanMarkNoShow { get; private set; }
     public int PatientModifyCutoffHours => appointmentService.PatientModifyCutoffHours;
+    public int NoShowGracePeriodMinutes => appointmentService.NoShowGracePeriodMinutes;
     public string ClinicTimeZoneId => clock.TimeZoneId;
 
     [BindProperty]
@@ -34,9 +44,45 @@ public class DetailsModel(
             return Forbid();
         }
 
+        var isStaffOrAdmin = User.IsStaffOrAdmin();
+        IsDoctor = !isStaffOrAdmin && User.IsDoctor();
         Appointment = appointment;
-        CanModify = appointmentService.CanModify(appointment, User.IsStaffOrAdmin());
+        CanModify = isStaffOrAdmin
+            ? appointmentService.CanModify(appointment, isStaffOrAdmin: true)
+            : !IsDoctor && appointmentService.CanModify(appointment, isStaffOrAdmin: false);
+        CanCheckIn = isStaffOrAdmin && appointmentService.CanCheckIn(appointment);
+        CanStartConsultation = (isStaffOrAdmin || IsDoctor) && appointmentService.CanStartConsultation(appointment);
+        CanComplete = (isStaffOrAdmin || IsDoctor) && appointmentService.CanComplete(appointment);
+        CanMarkNoShow = (isStaffOrAdmin || IsDoctor) && appointmentService.CanMarkNoShow(appointment);
         return Page();
+    }
+
+    public async Task<IActionResult> OnGetDownloadIcsAsync(int id)
+    {
+        var appointment = await appointmentService.GetByIdAsync(id);
+        if (appointment is null)
+        {
+            return NotFound();
+        }
+
+        if (!await CanAccessAppointmentAsync(appointment))
+        {
+            return Forbid();
+        }
+
+        if (appointment.Status != AppointmentStatus.Confirmed)
+        {
+            return BadRequest("Calendar files are only available for confirmed appointments.");
+        }
+
+        var icsContent = _icsCalendarService.BuildAppointmentIcs(appointment);
+        var fileRef = string.IsNullOrWhiteSpace(appointment.BookingReference)
+            ? $"appointment-{appointment.Id}"
+            : appointment.BookingReference;
+        return File(
+            Encoding.UTF8.GetBytes(icsContent),
+            "text/calendar; charset=utf-8",
+            $"clinicbooking-{fileRef}.ics");
     }
 
     public async Task<IActionResult> OnPostConfirmAsync(int id)
@@ -65,6 +111,11 @@ public class DetailsModel(
 
     public async Task<IActionResult> OnPostCancelAsync(int id)
     {
+        if (!User.IsStaffOrAdmin() && User.IsDoctor())
+        {
+            return Forbid();
+        }
+
         var appointment = await appointmentService.GetByIdAsync(id);
         if (appointment is null)
         {
@@ -84,11 +135,37 @@ public class DetailsModel(
         return RedirectToPage("./Details", new { id });
     }
 
-    public async Task<IActionResult> OnPostCompleteAsync(int id)
+    public async Task<IActionResult> OnPostCheckInAsync(int id)
     {
         if (!User.IsStaffOrAdmin())
         {
             return Forbid();
+        }
+
+        var result = await appointmentService.CheckInAsync(id, actor: User.GetActorLabel());
+        SetResultMessages(result, "Patient checked in and added to the queue.");
+        return RedirectToPage("./Details", new { id });
+    }
+
+    public async Task<IActionResult> OnPostStartConsultationAsync(int id)
+    {
+        var guard = await AuthorizeOutcomeUpdateAsync(id);
+        if (guard is not null)
+        {
+            return guard;
+        }
+
+        var result = await appointmentService.StartConsultationAsync(id, actor: User.GetActorLabel());
+        SetResultMessages(result, "Consultation started.");
+        return RedirectToPage("./Details", new { id });
+    }
+
+    public async Task<IActionResult> OnPostCompleteAsync(int id)
+    {
+        var guard = await AuthorizeOutcomeUpdateAsync(id);
+        if (guard is not null)
+        {
+            return guard;
         }
 
         var (success, error) = await appointmentService.CompleteAsync(id, actor: User.GetActorLabel());
@@ -101,9 +178,10 @@ public class DetailsModel(
 
     public async Task<IActionResult> OnPostMarkNoShowAsync(int id)
     {
-        if (!User.IsStaffOrAdmin())
+        var guard = await AuthorizeOutcomeUpdateAsync(id);
+        if (guard is not null)
         {
-            return Forbid();
+            return guard;
         }
 
         var (success, error) = await appointmentService.MarkNoShowAsync(id, actor: User.GetActorLabel());
@@ -130,6 +208,36 @@ public class DetailsModel(
         }
     }
 
+    private async Task<IActionResult?> AuthorizeOutcomeUpdateAsync(int appointmentId)
+    {
+        if (User.IsStaffOrAdmin())
+        {
+            return null;
+        }
+
+        if (!User.IsDoctor())
+        {
+            return Forbid();
+        }
+
+        var appointment = await appointmentService.GetByIdAsync(appointmentId);
+        if (appointment is null)
+        {
+            return NotFound();
+        }
+
+        var userId = User.GetUserId();
+        var ownDoctor = userId is null || doctorService is null
+            ? null
+            : await doctorService.GetByUserIdAsync(userId);
+        if (ownDoctor is null || appointment.DoctorId != ownDoctor.Id)
+        {
+            return Forbid();
+        }
+
+        return null;
+    }
+
     private async Task<bool> CanAccessAppointmentAsync(Appointment appointment)
     {
         if (User.IsStaffOrAdmin())
@@ -138,7 +246,17 @@ public class DetailsModel(
         }
 
         var userId = User.GetUserId();
-        var ownPatient = userId is null ? null : await patientService.GetByUserIdAsync(userId);
-        return ownPatient is not null && appointment.PatientId == ownPatient.Id;
+        if (userId is null)
+        {
+            return false;
+        }
+
+        if (User.IsDoctor())
+        {
+            var ownDoctor = doctorService is null ? null : await doctorService.GetByUserIdAsync(userId);
+            return ownDoctor is not null && appointment.DoctorId == ownDoctor.Id;
+        }
+
+        return await patientService.CanAccountAccessPatientAsync(userId, appointment.PatientId);
     }
 }

@@ -1,20 +1,23 @@
 # ClinicBooking
 
-ClinicBooking is a **local clinic booking prototype** built with ASP.NET Core Razor Pages, EF Core, SQLite, ASP.NET Core Identity, MailKit, and Bootstrap 5. It models realistic clinic scheduling across **Admin**, **Staff**, and **Patient** roles — including clinic time zone handling (`Asia/Manila`), doctor weekly schedules and breaks, leave and clinic holidays, service-based slot booking, pending/confirmation workflows with status history, and automated 24-hour email reminders.
+ClinicBooking is a **local clinic booking and operations prototype** built with ASP.NET Core Razor Pages, EF Core, SQLite, ASP.NET Core Identity, MailKit, and Bootstrap 5. It models day-to-day clinic scheduling and operations across **Admin**, **Staff**, **Doctor**, and **Patient** roles — including `Asia/Manila` time zone handling, doctor schedules and breaks, leave and clinic holidays, service-based slot booking, staff day/week calendars, check-in and live waiting queues, family dependents, waitlists, `.ics` calendar exports, automated 24-hour reminders, and Admin analytics reports.
 
 *Built with AI assistance as a full-stack ASP.NET Core portfolio project.*
 
-> **Local Prototype & Privacy Notice:** This project is a **local prototype**, not a production clinical system. It does **not** include cloud hosting, online payments, or SMS messaging. **Use fake data only — never enter or store real patient data (PHI/PII).**
+> **Local Prototype & Privacy Notice:** This project is a **local prototype**, not a production clinical system. It does **not** include payments, medical records, prescriptions, cloud hosting, or SMS messaging. **Use fake data only — never enter or store real patient data (PHI/PII).**
 
 ## Features
 
-- **Clinic Time Zone & Safe Database Handling:** `ClinicClock` (backed by `TimeProvider`, configurable via `Clinic:TimeZoneId`, default `Asia/Manila`) governs all business rules, dashboards, seeding, and validation. Appointment times are stored as clinic local wall-clock time while audit timestamps are stored in UTC. Client-side validation evaluates times in the clinic's time zone (independent of the user's device time zone). The SQLite path resolves against the content root, composite indexes speed up schedule queries, and Development startup automatically backs up SQLite (`backups/`) before applying pending migrations.
-- **Doctor Schedules, Leave & Clinic Holidays (Admin):** Configure weekly working hours and optional break times per doctor inside clinic hours (Monday–Saturday, 8:00 AM–5:00 PM), schedule single- or multi-day doctor leave, and manage clinic-wide holidays. Changes warn about affected upcoming appointments with direct View/Reschedule links and **never cancel appointments silently**.
-- **Services & Slot-Based Booking:** Admin manages clinic services (name, 15–120 minute duration, active flag; existing appointments remain valid without a service). Patients book and reschedule by choosing **Service → Doctor → Date → Available Time Slot** (no typing of start/end times). Slots respect doctor schedules, breaks, leave, holidays, existing bookings, a configurable **2-hour minimum notice**, and a **60-day booking window**, with full server-side rechecks inside a SQLite `BEGIN IMMEDIATE` transaction.
-- **Booking Workflow & Status History:** Five statuses (**Pending**, **Confirmed**, **Completed**, **Cancelled**, **No-Show**) with cryptographically random unique booking references (`CB-XXXX-XXXX`). Patient bookings start as **Pending** and hold the slot until Staff **Confirm** or **Decline** (with a required reason that releases the slot). Patients can only cancel or reschedule up to **24 hours before** (configurable), and patient reschedules return to **Pending**. Every transition is recorded in **Status History** (*who, what, when*, and notes).
-- **Email Notifications & 24-Hour Reminders:** Optional MailKit SMTP emails on **request**, **confirmation**, **decline** (with reason), **reschedule**, and **cancellation**, plus a resilient background hosted service that emails a reminder **24 hours before Confirmed appointments** — persisted in SQLite so reminders are never sent twice across restarts, automatically reset when rescheduled, and isolated so SMTP failures never crash the app.
-- **Authentication, Authorization & Data Isolation:** ASP.NET Core Identity with 5-attempt lockout, patient self-registration, manual Staff/Admin account linking, strict role checks on every handler, and server-side patient isolation (other patients' details are never exposed in conflict messages).
-- **Mobile-Responsive UI:** Designed for 360px width first (`>= 44px` touch targets, collapsible navbar with Admin `Manage` dropdown, stacked card tables below 768px, responsive slot picker grid, zero horizontal scrolling).
+- **Clinic Time Zone & Safe Database Handling:** `ClinicClock` (backed by `TimeProvider`, configurable via `Clinic:TimeZoneId`, default `Asia/Manila`) governs all business rules, calendars, queue resets, reports, seeding, and validation. Appointment times are stored as clinic local wall-clock time while audit timestamps are stored in UTC. SQLite paths resolve against the content root, composite indexes accelerate range and queue queries, and Development startup automatically backs up SQLite (`backups/`) before applying pending migrations.
+- **Staff Calendar (`/Calendar`):** CSS Grid day and week views for Admin and Staff (plus doctor-scoped "My Calendar" for Doctors) with Previous, Today, and Next controls, date picker, and optional cancelled-visit toggle. Day view renders one column per active doctor across clinic hours (08:00–17:00); Week view displays Monday–Sunday for a selected doctor. Shows appointments (patient, service, icon+text status badge) and unavailable blocks (breaks, leave, holidays, non-working hours). Clicking an open slot prefills the booking form; clicking an appointment opens its details. Below 768px, switches to a single-doctor chronological agenda list.
+- **Doctor Role & Doctor Accounts (`/DoctorAccounts`):** Dedicated `Doctor` role with nullable unique `UserId` on `Doctor`. Admin creates doctor login accounts linked to existing doctor records and can deactivate or reactivate them just like Staff accounts. Doctors have a dedicated dashboard (own Today's Schedule and Upcoming Appointments with patient name, contact, and reason), doctor-scoped calendar and queue views, and can advance their own visits (`Start Consultation`, `Complete`, `No-Show`), while strictly blocked from schedules, patient profiles, and other doctors' data.
+- **Check-In & Live Queue Board (`/Queue`):** Adds `Arrived` and `In Consultation` statuses while keeping existing integer values intact. Enforces strict workflow transitions (`Confirmed -> Arrived` by Staff on clinic day only, `Arrived -> In Consultation` by Staff or that doctor, `In Consultation -> Completed`, and `Confirmed -> No-Show` only after start time + configurable 15-minute grace period), assigning serialized per-doctor per-day queue numbers across Manila midnight and recording arrival and consultation-start timestamps. Live "Waiting Now" (Staff) and "My Queue" (Doctor) boards refresh every 20 seconds via vanilla `fetch` polling, display per-patient and longest waiting times, and email patients when they become next in line without ever blocking transitions if SMTP fails.
+- **Patient Conveniences (`.ics`, Family Members, Waitlist):**
+  - **Add to Calendar:** Confirmed appointments provide an RFC 5545 `.ics` download with `Asia/Manila` `VTIMEZONE`, unique `UID`, clinic name, and booking reference.
+  - **Family Members (`/Account/Family`):** Patient accounts can add dependents (child, parent, spouse, etc.) without separate logins, choose **"Who is this for?"** when booking, and manage only their own profile and dependents. Reminders and notifications always route to the account's email, while Staff can see which account a dependent belongs to.
+  - **Waitlist (`/Waitlist`):** When no slots are open for a doctor, service, and date, patients can join the waitlist. Cancellations or declines notify every matching waitlist entry whose service duration fits the freed slot; first to book wins under existing conflict checks. Entries expire automatically when the clinic date passes, and patients can leave the waitlist anytime.
+- **Admin Reports (`/Reports`):** Admin-only operational analytics with a date range filter (default: last 30 days in clinic time) and quick presets (7d, 30d, 90d). Displays summary KPI cards (total appointments, completion/cancellation/no-show rates), average and longest waiting times from check-in data, four inline SVG / CSS charts (appointments per day or week, status breakdown, busiest weekday × hour heatmap, doctor utilization), accessible HTML table alternatives, empty states, and a PII-free CSV export of all summary tables.
+- **Doctor Schedules, Services, Workflow & Reminders:** Admin-managed weekly working hours, breaks, leave, clinic holidays (with affected-appointment warnings), clinic services (15–120 min), `CB-XXXX-XXXX` booking references, chronological Status History, MailKit SMTP notifications, and a resilient 24-hour reminder background service.
 
 ## Tech Stack
 
@@ -22,16 +25,17 @@ ClinicBooking is a **local clinic booking prototype** built with ASP.NET Core Ra
 - ASP.NET Core Identity 10
 - Entity Framework Core 10 + SQLite
 - MailKit 5
-- Bootstrap 5 + jQuery Validation (unobtrusive)
+- Bootstrap 5 + CSS Grid + Inline SVG (no external chart or calendar libraries)
 - xUnit
 
 ## Roles
 
 | Role | Access |
 |---|---|
-| **Admin** | Full access: dashboard (including Pending Requests), appointments (book/confirm/decline/complete/no-show/cancel), patients, doctors (CRUD + weekly schedules & leave), clinic services, clinic holidays, and Staff account management |
-| **Staff** | Dashboard (including Pending Requests), manage patients (including linking logins), confirm/decline/reschedule/complete/no-show/cancel appointments, and view doctors and their schedules read-only |
-| **Patient** | Self-register, view/edit own profile, book via service/doctor/date/slot picker (starts as Pending), view own booking reference & status history, and reschedule (returns to Pending) or cancel own appointments at least 24 hours in advance |
+| **Admin** | Full access: dashboard, `/Calendar`, `/Queue`, `/Reports` (with PII-free CSV export), appointments, patients, doctors (CRUD + weekly schedules & leave), clinic services, clinic holidays, Staff accounts, and Doctor accounts |
+| **Staff** | Dashboard, `/Calendar`, `/Queue` ("Waiting Now" + check-in), manage patients (including linking logins and viewing dependent accounts), confirm/decline/check-in/start/complete/no-show/cancel appointments, and read-only doctors |
+| **Doctor** | Doctor dashboard (own today + upcoming visits), own `/Calendar` (read-only), own `/Queue` ("My Queue"), own `/Appointments` list and details (with patient name, email, phone, reason), and status transitions (`Start Consultation`, `Complete`, `No-Show`) on own visits only |
+| **Patient** | Self-register, view/edit own profile and dependents (`/Account/Family`), book via service/doctor/date/slot picker with "Who is this for?", join/leave `/Waitlist`, download `.ics` for Confirmed visits, and reschedule/cancel up to 24 hours before |
 
 ## Setup
 
@@ -51,12 +55,13 @@ dotnet restore
 
 ### 2. Configure `dotnet user-secrets` (optional for startup, required for demo logins)
 
-Never commit passwords or SMTP credentials to `appsettings.json` or Git. If omitted, the app still starts cleanly in `Development`, logs startup warnings skipping the seeded demo accounts, and allows registering a new Patient at `/Account/Register`.
+Never commit passwords or SMTP credentials to `appsettings.json` or Git. If omitted, the app still starts cleanly in `Development`, logs startup warnings skipping the unconfigured demo accounts, and allows registering a new Patient at `/Account/Register`.
 
 ```powershell
 # Demo accounts (passwords need >= 6 chars with uppercase, lowercase, number, and symbol)
 dotnet user-secrets set "SeedUsers:AdminPassword" "<DEMO_ADMIN_PASSWORD>"
 dotnet user-secrets set "SeedUsers:StaffPassword" "<DEMO_STAFF_PASSWORD>"
+dotnet user-secrets set "SeedUsers:DoctorPassword" "<DEMO_DOCTOR_PASSWORD>"
 dotnet user-secrets set "SeedUsers:PatientPassword" "<DEMO_PATIENT_PASSWORD>"
 
 # Optional local SMTP test inbox (e.g. Mailpit, Papercut, Mailtrap, or Ethereal)
@@ -80,6 +85,7 @@ Default clinic policy settings can be adjusted under the `"Clinic"` section of `
   "BookingWindowDays": 60,
   "SlotIntervalMinutes": 15,
   "PatientModifyCutoffHours": 24,
+  "NoShowGracePeriodMinutes": 15,
   "ReminderLeadHours": 24,
   "ReminderPollIntervalMinutes": 5
 }
@@ -94,7 +100,7 @@ dotnet run
 # Or run with HTTPS enabled
 dotnet run --launch-profile https
 
-# Development-only: back up SQLite and reset demo schedules/leaves/holidays/appointments with fresh dates
+# Development-only: back up SQLite and reset demo schedules/leaves/holidays/waitlist/appointments with fresh dates
 # (prompts to type RESET; refuses to run outside Development)
 dotnet run -- --reset-demo-data
 
@@ -106,57 +112,60 @@ Open http://localhost:5291 (or https://localhost:7109 when using `--launch-profi
 
 ## How to Run the Demo
 
-When running in `Development` with the three `SeedUsers:*` secrets configured, the app seeds 3 doctors (with weekly working hours, lunch breaks, and a sample leave), 5 patients, 4 active clinic services, a sample clinic holiday, 8 sample appointments covering all 5 statuses (`Pending`, `Confirmed`, `Completed`, `Cancelled`, `No-Show`) with status history, and three demo accounts:
+When running in `Development` with the four `SeedUsers:*` secrets configured, the app seeds 3 doctors (with weekly working hours, breaks, and a sample leave), 5 base patients plus 1 sample dependent (`Leo Carter`, child of Liam Carter), 4 active clinic services, a clinic holiday, 1 active waitlist entry, 11 sample appointments covering all 7 statuses (`Pending`, `Confirmed`, `Arrived`, `In Consultation`, `Completed`, `Cancelled`, `No-Show`) with live check-in queue data and status history, and four demo accounts:
 
 - **Admin:** `admin@clinic.example`
 - **Staff:** `staff@clinic.example`
+- **Doctor:** `clara.reyes@clinic.example` (linked to Dr. Clara Reyes)
 - **Patient:** `liam.carter@example.com` (linked to Liam Carter)
 
 Suggested walkthrough:
 
-1. **Admin (`admin@clinic.example`):** Review Pending Booking Requests and Today's Schedule on the Dashboard. Open **Doctors → Schedule** to adjust weekly working hours, break times, or doctor leave (observe affected-appointment warnings without silent cancellations), and open **Manage → Services / Holidays / Staff Accounts**.
-2. **Staff (`staff@clinic.example`):** Confirm Admin-only menus are hidden and `/ClinicServices` or `/Doctors/Schedule/1` redirect to **Access Denied**. Open a Pending request via **Review / Decline** to inspect the booking reference, confirm or decline with a reason, mark a confirmed visit **Completed** or **No-Show**, and check **Status History** and **24h Reminder** status.
-3. **Patient (`liam.carter@example.com` or register at `/Account/Register`):** Open **Book Appointment** and book via **Service → Doctor → Date → Available Time Slot** (no typing of start/end times; breaks, leave, holidays, existing bookings, 2h notice, and 60-day window are enforced). Observe the generated `CB-XXXX-XXXX` reference and `Pending` status, test rescheduling (returns to `Pending`) and the 24-hour cutoff, and verify `/Patients` and `/Doctors` show **Access Denied**.
-4. **Mobile check:** Open DevTools Device Toolbar (`Ctrl+Shift+M`) at `360px` width to verify the collapsible navbar, 2-column slot picker grid, stacked card tables, and full-width touch buttons with zero horizontal scrolling.
+1. **Admin (`admin@clinic.example`):** Open **Manage → Reports** (`/Reports`) to inspect KPI cards, wait times, SVG charts, heatmap, table alternatives, and PII-free CSV export; open **Manage → Doctor Accounts** (`/DoctorAccounts`) to link, deactivate, or reactivate physician logins; manage schedules, services, holidays, and staff accounts.
+2. **Staff (`staff@clinic.example`):** Open **Calendar** (`/Calendar`) to switch between Day and Week views, inspect breaks/leave/holidays, and click open slots to prefill bookings. Open **Queue** (`/Queue`) to check in today's Confirmed visits, monitor waiting times and `Next in line` indicators, and start/complete consultations. Check `/Patients` to see dependent ownership (`Account: liam.carter@example.com`).
+3. **Doctor (`clara.reyes@clinic.example`):** Review own Today's Schedule and Upcoming Appointments on the Dashboard, open **My Queue** (`/Queue`) and **My Calendar** (`/Calendar`), start/complete own visits, and verify `/Reports`, `/Doctors/Schedule/1`, and `/Patients/Details/1` show **Access Denied**.
+4. **Patient (`liam.carter@example.com`):** Open **Family** (`/Account/Family`) to manage dependents, book for yourself or a dependent via **"Who is this for?"** on `/Appointments/Create`, check **Waitlist** (`/Waitlist`), and download `.ics` calendar files on Confirmed appointments.
+5. **Mobile check:** Use DevTools Device Toolbar (`Ctrl+Shift+M`) at `360px` width to verify the single-doctor calendar agenda, stacked card tables, collapsible navigation, and full-width `>= 44px` controls with zero horizontal scrolling.
 
 ## Screenshots
 
-### Admin Dashboard (Pending Requests & Today's Schedule)
-![Admin Dashboard](docs/screenshots/admin-dashboard.png)
-*Admin dashboard with Pending Booking Requests queue, Today's Schedule across statuses, stat cards, and the Manage dropdown (Services, Holidays, Staff Accounts).*
+### Staff Calendar (Day View — Desktop)
+![Staff Calendar](docs/screenshots/staff-calendar.png)
+*CSS Grid day view with one column per active doctor, clinic hours (08:00–17:00), appointments with icon+text status badges, unavailable blocks (breaks and non-working hours), and clickable open slots.*
 
-### Doctor Weekly Schedule, Breaks & Leave (Admin)
-![Doctor Schedule & Leave](docs/screenshots/doctor-schedule.png)
-*Per-doctor working hours and optional break times validated strictly inside clinic hours (Asia/Manila), plus leave management with affected-appointment warnings.*
+### Live Check-In & Waiting Queue Board (Staff)
+![Queue Board](docs/screenshots/queue-board.png)
+*Live "Waiting Now" board refreshed every 20 seconds, showing Waiting/In Consultation/Longest Wait summary cards, queue numbers, `Next in line` badges, per-patient wait times, and one-click check-in and consultation actions.*
 
-### Staff Dashboard
-![Staff Dashboard](docs/screenshots/staff-dashboard.png)
-*Staff operational view with Pending Requests review queue, Today's Schedule, and Admin-only management links hidden.*
+### Doctor Dashboard
+![Doctor Dashboard](docs/screenshots/doctor-dashboard.png)
+*Doctor-scoped dashboard showing only Dr. Clara Reyes's Today's Schedule and Upcoming Appointments with patient contact details, visit reasons, status badges, and permitted outcome actions.*
 
-### Appointment Workflow, Booking Reference & Status History
-![Appointment Details & Status History](docs/screenshots/appointment-details-workflow.png)
-*Pending booking detail view showing the unique `CB-XXXX-XXXX` reference, Confirm/Decline (with reason) controls, 24h Reminder status, and chronological Status History.*
+### Admin Reports & Analytics
+![Admin Reports](docs/screenshots/admin-reports.png)
+*Admin-only `/Reports` with clinic-time date range presets, KPI cards, check-in waiting time averages, inline SVG volume/status/utilization charts, weekday × hour heatmap, table alternatives, and PII-free CSV export.*
 
-### Patient Dashboard
-![Patient Dashboard](docs/screenshots/patient-dashboard.png)
-*Patient portal showing upcoming Pending/Confirmed visits with booking references and 24-hour cutoff enforcement, plus Appointment History.*
-
-### Patient Slot-Based Booking (Desktop)
-![Patient Slot Booking](docs/screenshots/patient-slot-booking.png)
-*Patient flow: choose Service, Doctor, Date, and click an available time slot (automatically excluding lunch break 12:00–13:00, leave, holidays, existing bookings, and notice window).*
-
-### Mobile Views (360px Width)
-| Patient Dashboard (360px) | Slot Booking (360px) | Appointments Cards (360px) |
+### Mobile Calendar Agenda & Responsive Views (360px Width)
+| Mobile Calendar Agenda (360px) | Patient Dashboard (360px) | Slot Booking (360px) |
 |---|---|---|
-| ![Mobile Patient Dashboard](docs/screenshots/mobile-patient-dashboard-360px.png) | ![Mobile Slot Booking](docs/screenshots/mobile-slot-booking-360px.png) | ![Mobile Appointments](docs/screenshots/mobile-appointments-360px.png) |
+| ![Mobile Calendar Agenda](docs/screenshots/mobile-agenda-360px.png) | ![Mobile Patient Dashboard](docs/screenshots/mobile-patient-dashboard-360px.png) | ![Mobile Slot Booking](docs/screenshots/mobile-slot-booking-360px.png) |
 
-*Mobile-first 360px layout with collapsible navigation, responsive 2-column slot grid, stacked card tables, and zero horizontal scrolling.*
+*Mobile-first 360px layout: calendar switches below 768px to a single-doctor chronological agenda list with doctor selector, tappable appointment cards, unavailable blocks, and zero horizontal scrolling.*
 
-## Prototype Limitations / Future Improvements
+### Earlier Operational Views
+| Admin Dashboard | Staff Dashboard | Appointment Details & History |
+|---|---|---|
+| ![Admin Dashboard](docs/screenshots/admin-dashboard.png) | ![Staff Dashboard](docs/screenshots/staff-dashboard.png) | ![Appointment Details & Status History](docs/screenshots/appointment-details-workflow.png) |
 
-- **Local prototype only:** Uses local SQLite and optional SMTP; does not include hosted cloud infrastructure, payment processing, or SMS alerts.
-- **Email confirmation & password reset:** Add verified email confirmation on registration and self-service password reset tokens.
-- **Multi-clinic / calendar integrations:** Support multiple clinic locations and iCalendar (`.ics`) invites.
+## Known Limitations
+
+- **Local prototype only:** Built for local single-instance SQLite + optional local SMTP. It is not hardened for multi-instance cloud deployment, HIPAA/privacy compliance, or production PHI storage.
+- **No payments, EHR, or prescriptions:** Intentionally out of scope for this scheduling and clinic-operations prototype.
+- **Queue polling instead of push:** The `/Queue` board uses simple 20-second `fetch` polling rather than SignalR/WebSockets (so updates appear within 20 seconds or immediately on clicking **Refresh now**).
+- **Email-only notifications:** Notifications (booking updates, 24-hour reminders, next-in-line alerts, waitlist openings) use MailKit SMTP only; SMS and push notifications are not included.
+- **In-process background reminders:** The 24-hour reminder job runs as a `BackgroundService` inside the web app process, so reminders fire while the app is running (missed due reminders send on next startup if still inside the window).
+- **Account lifecycle:** Does not include self-service email verification, password reset emails, or multi-factor authentication.
+- **Single clinic & static clinic hours:** Configured for one clinic location and fixed 08:00–17:00 Monday–Saturday clinic hours in one configured time zone (`Asia/Manila` default).
 
 ## License
 

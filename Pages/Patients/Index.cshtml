@@ -76,7 +76,18 @@ else
                     @foreach (var patient in Model.Patients)
                     {
                         <tr>
-                            <td data-label="Name" class="fw-semibold">@patient.FirstName @patient.LastName</td>
+                            <td data-label="Name">
+                                <div class="cb-cell-stack">
+                                    <div class="fw-semibold">@patient.FirstName @patient.LastName</div>
+                                    @if (patient.IsDependent)
+                                    {
+                                        <div class="text-muted small">
+                                            <span class="badge bg-info me-1">@(patient.Relationship ?? "Dependent")</span>
+                                            Account: @(patient.GuardianUser?.Email ?? patient.Email)
+                                        </div>
+                                    }
+                                </div>
+                            </td>
                             <td data-label="Email">@patient.Email</td>
                             <td data-label="Phone">@patient.Phone</td>
                             <td data-label="Date of Birth" class="text-lg-nowrap">@patient.DateOfBirth.ToString("yyyy-MM-dd")</td>

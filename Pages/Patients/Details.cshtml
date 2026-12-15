@@ -20,6 +20,7 @@
         }
         else
         {
+            <a asp-page="/Account/Family" class="btn btn-outline-secondary">Family Members</a>
             <a asp-page="/Index" class="btn btn-outline-secondary">Back to Dashboard</a>
         }
     </div>
@@ -58,9 +59,14 @@
         </div>
 
         <div class="cb-detail-item cb-detail-item-full">
-            <dt class="cb-detail-label">Login Account</dt>
+            <dt class="cb-detail-label">Account &amp; Access</dt>
             <dd class="cb-detail-value d-flex flex-wrap align-items-center gap-2">
-                @if (!string.IsNullOrEmpty(Model.Patient.UserId))
+                @if (Model.Patient.IsDependent)
+                {
+                    <span class="badge bg-info">Dependent (@(Model.Patient.Relationship ?? "Family"))</span>
+                    <span class="text-muted">No separate login &middot; Managed by account: <strong>@(Model.Patient.GuardianUser?.Email ?? Model.Patient.Email)</strong></span>
+                }
+                else if (!string.IsNullOrEmpty(Model.Patient.UserId))
                 {
                     <span class="badge bg-success">Linked</span>
                     <span class="text-muted">@Model.Patient.User?.Email</span>

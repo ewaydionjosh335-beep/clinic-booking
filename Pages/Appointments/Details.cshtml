@@ -47,7 +47,19 @@
             <dt class="cb-detail-label">Patient</dt>
             <dd class="cb-detail-value">
                 @Model.Appointment.Patient?.FirstName @Model.Appointment.Patient?.LastName
+                @if (Model.Appointment.Patient?.IsDependent == true)
+                {
+                    <span class="badge bg-info ms-1">@(Model.Appointment.Patient.Relationship ?? "Dependent")</span>
+                }
                 <span class="cb-detail-sub">@Model.Appointment.Patient?.Email</span>
+                @if (!string.IsNullOrWhiteSpace(Model.Appointment.Patient?.Phone))
+                {
+                    <span class="cb-detail-sub">@Model.Appointment.Patient.Phone</span>
+                }
+                @if (isStaffOrAdmin && Model.Appointment.Patient?.IsDependent == true && !string.IsNullOrWhiteSpace(Model.Appointment.Patient.GuardianUser?.Email))
+                {
+                    <span class="cb-detail-sub">Managed by account: @Model.Appointment.Patient.GuardianUser.Email</span>
+                }
             </dd>
         </div>
 
@@ -96,13 +108,34 @@
             </div>
         }
 
+        @if (Model.Appointment.QueueNumber.HasValue || Model.Appointment.ArrivedAtUtc.HasValue || Model.Appointment.ConsultationStartedAtUtc.HasValue)
+        {
+            <div class="cb-detail-item">
+                <dt class="cb-detail-label">Check-In &amp; Queue</dt>
+                <dd class="cb-detail-value">
+                    @if (Model.Appointment.QueueNumber.HasValue)
+                    {
+                        <span class="cb-queue-num">#@Model.Appointment.QueueNumber.Value</span>
+                    }
+                    @if (Model.Appointment.ArrivedAtUtc.HasValue)
+                    {
+                        <span class="cb-detail-sub">Arrived: @Model.ToClinicTime(Model.Appointment.ArrivedAtUtc.Value).ToString("yyyy-MM-dd HH:mm") (@Model.ClinicTimeZoneId)</span>
+                    }
+                    @if (Model.Appointment.ConsultationStartedAtUtc.HasValue)
+                    {
+                        <span class="cb-detail-sub">Consultation started: @Model.ToClinicTime(Model.Appointment.ConsultationStartedAtUtc.Value).ToString("yyyy-MM-dd HH:mm") (@Model.ClinicTimeZoneId)</span>
+                    }
+                </dd>
+            </div>
+        }
+
         <div class="cb-detail-item cb-detail-item-full">
             <dt class="cb-detail-label">Reason for Visit</dt>
             <dd class="cb-detail-value">@Model.Appointment.Reason</dd>
         </div>
     </dl>
 
-    @if (!isStaffOrAdmin && status.IsActive() && !Model.CanModify)
+    @if (!isStaffOrAdmin && !Model.IsDoctor && status.IsActive() && !Model.CanModify)
     {
         <div class="alert alert-light mt-4 mb-0" role="alert">
             Online cancellation and rescheduling close @Model.PatientModifyCutoffHours hours before the appointment. Please contact the clinic for changes.
@@ -110,17 +143,64 @@
     }
 
     @{
+        var canDownloadIcs = status == AppointmentStatus.Confirmed;
         var hasWorkflowActions =
             (status == AppointmentStatus.Pending && isStaffOrAdmin) ||
+            canDownloadIcs ||
+            Model.CanCheckIn ||
+            Model.CanStartConsultation ||
+            Model.CanComplete ||
+            Model.CanMarkNoShow ||
             (status.IsActive() && (isStaffOrAdmin || Model.CanModify));
     }
     @if (hasWorkflowActions)
     {
         <div class="cb-form-actions">
+            @if (canDownloadIcs)
+            {
+                <a asp-page-handler="DownloadIcs" asp-route-id="@Model.Appointment.Id" class="btn btn-outline-primary">
+                    <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="4" width="18" height="18" rx="2" />
+                        <line x1="16" y1="2" x2="16" y2="6" />
+                        <line x1="8" y1="2" x2="8" y2="6" />
+                        <line x1="3" y1="10" x2="21" y2="10" />
+                    </svg>
+                    Add to Calendar (.ics)
+                </a>
+            }
             @if (status == AppointmentStatus.Pending && isStaffOrAdmin)
             {
                 <form method="post" asp-page-handler="Confirm" asp-route-id="@Model.Appointment.Id" class="d-md-inline">
                     <button type="submit" class="btn btn-primary">Confirm Booking</button>
+                </form>
+            }
+
+            @if (Model.CanCheckIn)
+            {
+                <form method="post" asp-page-handler="CheckIn" asp-route-id="@Model.Appointment.Id" class="d-md-inline">
+                    <button type="submit" class="btn btn-primary">Check In</button>
+                </form>
+            }
+
+            @if (Model.CanStartConsultation)
+            {
+                <form method="post" asp-page-handler="StartConsultation" asp-route-id="@Model.Appointment.Id" class="d-md-inline">
+                    <button type="submit" class="btn btn-primary">Start Consultation</button>
+                </form>
+            }
+
+            @if (Model.CanComplete)
+            {
+                <form method="post" asp-page-handler="Complete" asp-route-id="@Model.Appointment.Id" class="d-md-inline">
+                    <button type="submit" class="btn btn-success">Mark Completed</button>
+                </form>
+            }
+
+            @if (Model.CanMarkNoShow)
+            {
+                <form method="post" asp-page-handler="MarkNoShow" asp-route-id="@Model.Appointment.Id" class="d-md-inline"
+                      onsubmit="return confirm('Mark this appointment as No-Show?');">
+                    <button type="submit" class="btn btn-outline-warning">Mark No-Show</button>
                 </form>
             }
 
@@ -133,16 +213,6 @@
                 if (Model.CanModify)
                 {
                     <a asp-page="./Reschedule" asp-route-id="@Model.Appointment.Id" class="btn btn-outline-primary">Reschedule</a>
-                }
-                if (isStaffOrAdmin && status == AppointmentStatus.Confirmed)
-                {
-                    <form method="post" asp-page-handler="Complete" asp-route-id="@Model.Appointment.Id" class="d-md-inline">
-                        <button type="submit" class="btn btn-success">Mark Completed</button>
-                    </form>
-                    <form method="post" asp-page-handler="MarkNoShow" asp-route-id="@Model.Appointment.Id" class="d-md-inline"
-                          onsubmit="return confirm('Mark this appointment as No-Show?');">
-                        <button type="submit" class="btn btn-outline-warning">Mark No-Show</button>
-                    </form>
                 }
                 if (Model.CanModify)
                 {

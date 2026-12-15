@@ -4,13 +4,16 @@ namespace ClinicBooking.Models;
 
 public enum AppointmentStatus
 {
-    // Keep integer values 0, 1, 2 intact so existing DB rows map Scheduled(0) -> Confirmed(0).
+    // Keep integer values 0..4 intact so existing DB rows stay valid.
     Confirmed = 0,
     Completed = 1,
     Cancelled = 2,
     Pending = 3,
     [Display(Name = "No-Show")]
-    NoShow = 4
+    NoShow = 4,
+    Arrived = 5,
+    [Display(Name = "In Consultation")]
+    InConsultation = 6
 }
 
 public static class AppointmentStatusExtensions
@@ -18,14 +21,24 @@ public static class AppointmentStatusExtensions
     public static bool IsActive(this AppointmentStatus status) =>
         status is AppointmentStatus.Pending or AppointmentStatus.Confirmed;
 
+    public static bool IsInQueue(this AppointmentStatus status) =>
+        status is AppointmentStatus.Arrived or AppointmentStatus.InConsultation;
+
     public static string ToDisplayName(this AppointmentStatus status) =>
-        status == AppointmentStatus.NoShow ? "No-Show" : status.ToString();
+        status switch
+        {
+            AppointmentStatus.NoShow => "No-Show",
+            AppointmentStatus.InConsultation => "In Consultation",
+            _ => status.ToString()
+        };
 
     public static string ToBadgeClass(this AppointmentStatus status) =>
         status switch
         {
             AppointmentStatus.Pending => "cb-status-badge cb-status-pending",
             AppointmentStatus.Confirmed => "cb-status-badge cb-status-confirmed",
+            AppointmentStatus.Arrived => "cb-status-badge cb-status-arrived",
+            AppointmentStatus.InConsultation => "cb-status-badge cb-status-inconsultation",
             AppointmentStatus.Completed => "cb-status-badge cb-status-completed",
             AppointmentStatus.Cancelled => "cb-status-badge cb-status-cancelled",
             AppointmentStatus.NoShow => "cb-status-badge cb-status-noshow",
@@ -74,6 +87,11 @@ public class Appointment
     public AppointmentStatus Status { get; set; } = AppointmentStatus.Confirmed;
     public DateTime CreatedAt { get; set; }
     public DateTime? ReminderSentAtUtc { get; set; }
+    public DateOnly? QueueDate { get; set; }
+    public int? QueueNumber { get; set; }
+    public DateTime? ArrivedAtUtc { get; set; }
+    public DateTime? ConsultationStartedAtUtc { get; set; }
+    public DateTime? NextInLineNotifiedAtUtc { get; set; }
 
     public ICollection<AppointmentStatusHistory> StatusHistory { get; set; } = [];
 }

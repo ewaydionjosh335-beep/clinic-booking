@@ -1,0 +1,152 @@
+@page
+@model ClinicBooking.Pages.Account.FamilyModel
+@{
+    ViewData["Title"] = "Family Members";
+}
+
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">Family Members</h1>
+        <p class="cb-page-subtitle">Add dependents such as a child or parent so you can book and manage appointments for them under your account.</p>
+    </div>
+    <div class="page-actions">
+        <a asp-page="/Appointments/Create" class="btn btn-primary">Book Appointment</a>
+        <a asp-page="/Index" class="btn btn-outline-secondary">Back to Dashboard</a>
+    </div>
+</div>
+
+@if (Model.PrimaryPatient is null)
+{
+    <div class="alert alert-warning cb-alert" role="alert">
+        <div class="cb-alert-body">
+            Your login account is not linked to a patient profile yet. Please contact clinic staff before adding family members.
+        </div>
+    </div>
+}
+else
+{
+    <div class="row g-4 align-items-start">
+        <div class="col-lg-7">
+            <section aria-labelledby="family-list-heading">
+                <div class="cb-section-header cb-section-header-first">
+                    <div class="cb-section-title-group">
+                        <h2 id="family-list-heading" class="cb-section-title">Dependents</h2>
+                        <span class="cb-section-count">@Model.Dependents.Count</span>
+                    </div>
+                </div>
+
+                @if (Model.Dependents.Count == 0)
+                {
+                    <div class="cb-empty-inline">
+                        No family members added yet. Use the form to add a child, parent, or other dependent.
+                    </div>
+                }
+                else
+                {
+                    <div class="cb-table-card">
+                        <div class="table-responsive">
+                            <table class="table cb-table-clean align-middle responsive-cards">
+                                <thead>
+                                    <tr>
+                                        <th>Name</th>
+                                        <th>Relationship</th>
+                                        <th>Date of Birth</th>
+                                        <th class="text-end">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var dep in Model.Dependents)
+                                    {
+                                        var hasAppts = Model.DependentHasAppointments.GetValueOrDefault(dep.Id);
+                                        <tr>
+                                            <td data-label="Name">
+                                                <div class="cb-cell-stack">
+                                                    <div class="fw-semibold">@dep.FirstName @dep.LastName</div>
+                                                    <div class="text-muted small">@dep.Phone</div>
+                                                </div>
+                                            </td>
+                                            <td data-label="Relationship">
+                                                <span class="badge bg-info">@(dep.Relationship ?? "Dependent")</span>
+                                            </td>
+                                            <td data-label="Date of Birth" class="text-lg-nowrap">@dep.DateOfBirth.ToString("yyyy-MM-dd")</td>
+                                            <td class="text-end text-lg-nowrap actions-cell">
+                                                <div class="cb-table-actions">
+                                                    <a asp-page="/Appointments/Create" asp-route-patientId="@dep.Id" class="btn btn-sm btn-outline-primary">Book</a>
+                                                    <a asp-page="/Patients/Edit" asp-route-id="@dep.Id" class="btn btn-sm btn-outline-secondary">Edit</a>
+                                                    @if (!hasAppts)
+                                                    {
+                                                        <form method="post" asp-page-handler="Remove" asp-route-id="@dep.Id" class="d-md-inline"
+                                                              onsubmit="return confirm('Remove this family member from your account?');">
+                                                            <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
+                                                        </form>
+                                                    }
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                }
+
+                <div class="alert alert-light mt-3 mb-0">
+                    Dependents do not have separate login accounts. All appointment confirmations and 24-hour reminders go to your account email (<strong>@(Model.PrimaryPatient.User?.Email ?? Model.PrimaryPatient.Email)</strong>).
+                </div>
+            </section>
+        </div>
+
+        <div class="col-lg-5">
+            <section class="cb-form-card" aria-labelledby="add-family-heading">
+                <h2 id="add-family-heading" class="cb-section-title mb-3">Add Family Member</h2>
+                <form method="post" asp-page-handler="Add">
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger mb-3" role="alert"></div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-12 col-sm-6">
+                            <label asp-for="Input.FirstName" class="form-label">First Name</label>
+                            <input asp-for="Input.FirstName" class="form-control" />
+                            <span asp-validation-for="Input.FirstName" class="text-danger small"></span>
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <label asp-for="Input.LastName" class="form-label">Last Name</label>
+                            <input asp-for="Input.LastName" class="form-control" />
+                            <span asp-validation-for="Input.LastName" class="text-danger small"></span>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Input.Relationship" class="form-label">Relationship</label>
+                        <select asp-for="Input.Relationship" class="form-select">
+                            @foreach (var rel in Model.Relationships)
+                            {
+                                <option value="@rel">@rel</option>
+                            }
+                        </select>
+                        <span asp-validation-for="Input.Relationship" class="text-danger small"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Input.DateOfBirth" class="form-label">Date of Birth</label>
+                        <input asp-for="Input.DateOfBirth" type="date" max="@Model.ClinicToday.ToString("yyyy-MM-dd")" class="form-control" />
+                        <span asp-validation-for="Input.DateOfBirth" class="text-danger small"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Input.Phone" class="form-label">Phone (optional)</label>
+                        <input asp-for="Input.Phone" class="form-control" placeholder="Leave blank to use @Model.PrimaryPatient.Phone" />
+                        <span asp-validation-for="Input.Phone" class="text-danger small"></span>
+                    </div>
+
+                    <div class="cb-form-actions">
+                        <button type="submit" class="btn btn-primary">Add Family Member</button>
+                    </div>
+                </form>
+            </section>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

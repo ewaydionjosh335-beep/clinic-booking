@@ -5,9 +5,10 @@
     var isAuthenticated = User.Identity?.IsAuthenticated == true;
     var isAdmin = User.IsInRole(Roles.Admin);
     var isStaff = User.IsInRole(Roles.Staff);
+    var isDoctor = User.IsDoctor();
     var isStaffOrAdmin = User.IsStaffOrAdmin();
-    var roleLabel = isAdmin ? Roles.Admin : isStaff ? Roles.Staff : Roles.Patient;
-    var roleClass = isAdmin ? "cb-role-admin" : isStaff ? "cb-role-staff" : "cb-role-patient";
+    var roleLabel = isAdmin ? Roles.Admin : isStaff ? Roles.Staff : isDoctor ? Roles.Doctor : Roles.Patient;
+    var roleClass = isAdmin ? "cb-role-admin" : isStaff ? "cb-role-staff" : isDoctor ? "cb-role-doctor" : "cb-role-patient";
 
     bool IsNavActive(string prefix, bool exact = false) =>
         exact
@@ -53,6 +54,12 @@
                                 <a class="@NavClass("/Index", exact: true)" aria-current="@AriaCurrent("/Index", exact: true)" asp-area="" asp-page="/Index">Dashboard</a>
                             </li>
                             <li class="nav-item">
+                                <a class="@NavClass("/Calendar")" aria-current="@AriaCurrent("/Calendar")" asp-area="" asp-page="/Calendar/Index">Calendar</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="@NavClass("/Queue")" aria-current="@AriaCurrent("/Queue")" asp-area="" asp-page="/Queue/Index">Queue</a>
+                            </li>
+                            <li class="nav-item">
                                 <a class="@NavClass("/Appointments")" aria-current="@AriaCurrent("/Appointments")" asp-area="" asp-page="/Appointments/Index">Appointments</a>
                             </li>
                             <li class="nav-item">
@@ -66,19 +73,39 @@
                                 var manageActive =
                                     currentPage.StartsWith("/ClinicServices", StringComparison.OrdinalIgnoreCase) ||
                                     currentPage.StartsWith("/Holidays", StringComparison.OrdinalIgnoreCase) ||
-                                    currentPage.StartsWith("/Staff", StringComparison.OrdinalIgnoreCase);
+                                    currentPage.StartsWith("/Staff", StringComparison.OrdinalIgnoreCase) ||
+                                    currentPage.StartsWith("/DoctorAccounts", StringComparison.OrdinalIgnoreCase) ||
+                                    currentPage.StartsWith("/Reports", StringComparison.OrdinalIgnoreCase);
                                 <li class="nav-item dropdown">
                                     <a class="nav-link dropdown-toggle @(manageActive ? "active" : "")"
                                        href="#" id="adminManageDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                                         Manage
                                     </a>
                                     <ul class="dropdown-menu" aria-labelledby="adminManageDropdown">
+                                        <li><a class="dropdown-item @(currentPage.StartsWith("/Reports", StringComparison.OrdinalIgnoreCase) ? "active" : "")" aria-current="@AriaCurrent("/Reports")" asp-area="" asp-page="/Reports/Index">Reports</a></li>
+                                        <li><hr class="dropdown-divider" /></li>
                                         <li><a class="dropdown-item @(currentPage.StartsWith("/ClinicServices", StringComparison.OrdinalIgnoreCase) ? "active" : "")" aria-current="@AriaCurrent("/ClinicServices")" asp-area="" asp-page="/ClinicServices/Index">Services</a></li>
                                         <li><a class="dropdown-item @(currentPage.StartsWith("/Holidays", StringComparison.OrdinalIgnoreCase) ? "active" : "")" aria-current="@AriaCurrent("/Holidays")" asp-area="" asp-page="/Holidays/Index">Holidays</a></li>
                                         <li><a class="dropdown-item @(currentPage.StartsWith("/Staff", StringComparison.OrdinalIgnoreCase) ? "active" : "")" aria-current="@AriaCurrent("/Staff")" asp-area="" asp-page="/Staff/Index">Staff Accounts</a></li>
+                                        <li><a class="dropdown-item @(currentPage.StartsWith("/DoctorAccounts", StringComparison.OrdinalIgnoreCase) ? "active" : "")" aria-current="@AriaCurrent("/DoctorAccounts")" asp-area="" asp-page="/DoctorAccounts/Index">Doctor Accounts</a></li>
                                     </ul>
                                 </li>
                             }
+                        }
+                        else if (isAuthenticated && isDoctor)
+                        {
+                            <li class="nav-item">
+                                <a class="@NavClass("/Index", exact: true)" aria-current="@AriaCurrent("/Index", exact: true)" asp-area="" asp-page="/Index">Dashboard</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="@NavClass("/Calendar")" aria-current="@AriaCurrent("/Calendar")" asp-area="" asp-page="/Calendar/Index">My Calendar</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="@NavClass("/Queue")" aria-current="@AriaCurrent("/Queue")" asp-area="" asp-page="/Queue/Index">My Queue</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="@NavClass("/Appointments")" aria-current="@AriaCurrent("/Appointments")" asp-area="" asp-page="/Appointments/Index">My Appointments</a>
+                            </li>
                         }
                         else if (isAuthenticated)
                         {
@@ -86,13 +113,19 @@
                                 <a class="@NavClass("/Index", exact: true)" aria-current="@AriaCurrent("/Index", exact: true)" asp-area="" asp-page="/Index">Dashboard</a>
                             </li>
                             <li class="nav-item">
-                                <a class="@NavClass("/Appointments/Index", exact: true)" aria-current="@AriaCurrent("/Appointments/Index", exact: true)" asp-area="" asp-page="/Appointments/Index">My Appointments</a>
+                                <a class="@NavClass("/Appointments/Index", exact: true)" aria-current="@AriaCurrent("/Appointments/Index", exact: true)" asp-area="" asp-page="/Appointments/Index">Appointments</a>
                             </li>
                             <li class="nav-item">
-                                <a class="@NavClass("/Appointments/Create", exact: true)" aria-current="@AriaCurrent("/Appointments/Create", exact: true)" asp-area="" asp-page="/Appointments/Create">Book Appointment</a>
+                                <a class="@NavClass("/Appointments/Create", exact: true)" aria-current="@AriaCurrent("/Appointments/Create", exact: true)" asp-area="" asp-page="/Appointments/Create">Book</a>
                             </li>
                             <li class="nav-item">
-                                <a class="@NavClass("/Patients")" aria-current="@AriaCurrent("/Patients")" asp-area="" asp-page="/Account/Profile">My Profile</a>
+                                <a class="@NavClass("/Waitlist")" aria-current="@AriaCurrent("/Waitlist")" asp-area="" asp-page="/Waitlist/Index">Waitlist</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="@NavClass("/Account/Family", exact: true)" aria-current="@AriaCurrent("/Account/Family", exact: true)" asp-area="" asp-page="/Account/Family">Family</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="@NavClass("/Patients")" aria-current="@AriaCurrent("/Patients")" asp-area="" asp-page="/Account/Profile">Profile</a>
                             </li>
                         }
                     </ul>

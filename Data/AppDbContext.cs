@@ -15,6 +15,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<ClinicHoliday> ClinicHolidays => Set<ClinicHoliday>();
     public DbSet<ClinicService> ClinicServices => Set<ClinicService>();
     public DbSet<AppointmentStatusHistory> AppointmentStatusHistories => Set<AppointmentStatusHistory>();
+    public DbSet<WaitlistEntry> WaitlistEntries => Set<WaitlistEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -23,9 +24,23 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         modelBuilder.Entity<Patient>(entity =>
         {
             entity.HasIndex(p => p.UserId).IsUnique();
+            entity.HasIndex(p => p.GuardianUserId);
             entity.HasOne(p => p.User)
                 .WithMany()
                 .HasForeignKey(p => p.UserId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(p => p.GuardianUser)
+                .WithMany()
+                .HasForeignKey(p => p.GuardianUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<Doctor>(entity =>
+        {
+            entity.HasIndex(d => d.UserId).IsUnique();
+            entity.HasOne(d => d.User)
+                .WithMany()
+                .HasForeignKey(d => d.UserId)
                 .OnDelete(DeleteBehavior.SetNull);
         });
 
@@ -35,6 +50,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             entity.HasIndex(a => new { a.DoctorId, a.StartTime });
             entity.HasIndex(a => new { a.PatientId, a.StartTime });
             entity.HasIndex(a => new { a.Status, a.ReminderSentAtUtc, a.StartTime });
+            entity.HasIndex(a => new { a.DoctorId, a.QueueDate, a.QueueNumber }).IsUnique();
+            entity.HasIndex(a => new { a.Status, a.StartTime });
 
             entity.HasOne(a => a.Patient)
                 .WithMany(p => p.Appointments)
@@ -96,6 +113,27 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
                 .WithMany(a => a.StatusHistory)
                 .HasForeignKey(h => h.AppointmentId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<WaitlistEntry>(entity =>
+        {
+            entity.HasIndex(w => new { w.DoctorId, w.PreferredDate, w.Status });
+            entity.HasIndex(w => new { w.PatientId, w.PreferredDate, w.Status });
+
+            entity.HasOne(w => w.Patient)
+                .WithMany(p => p.WaitlistEntries)
+                .HasForeignKey(w => w.PatientId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(w => w.Doctor)
+                .WithMany()
+                .HasForeignKey(w => w.DoctorId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(w => w.ClinicService)
+                .WithMany()
+                .HasForeignKey(w => w.ClinicServiceId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Doctor>().HasData(

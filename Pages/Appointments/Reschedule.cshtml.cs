@@ -2,11 +2,13 @@ using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using ClinicBooking.Models;
 using ClinicBooking.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace ClinicBooking.Pages.Appointments;
 
+[Authorize(Roles = Roles.AdminStaffOrPatient)]
 public class RescheduleModel(
     AppointmentService appointmentService,
     AvailabilityService availabilityService,
@@ -250,7 +252,6 @@ public class RescheduleModel(
     private async Task<bool> IsOwnAppointmentAsync(Appointment appointment)
     {
         var userId = User.GetUserId();
-        var ownPatient = userId is null ? null : await patientService.GetByUserIdAsync(userId);
-        return ownPatient is not null && appointment.PatientId == ownPatient.Id;
+        return userId is not null && await patientService.CanAccountAccessPatientAsync(userId, appointment.PatientId);
     }
 }

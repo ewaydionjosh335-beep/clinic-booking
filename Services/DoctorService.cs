@@ -33,6 +33,9 @@ public class DoctorService(AppDbContext db)
     public Task<Doctor?> GetByIdAsync(int id) =>
         db.Doctors.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id);
 
+    public Task<Doctor?> GetByUserIdAsync(string userId) =>
+        db.Doctors.AsNoTracking().FirstOrDefaultAsync(d => d.UserId == userId);
+
     public Task<bool> HasAppointmentsAsync(int id) =>
         db.Appointments.AnyAsync(a => a.DoctorId == id);
 

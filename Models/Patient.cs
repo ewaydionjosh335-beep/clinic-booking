@@ -33,5 +33,14 @@ public class Patient
     public string? UserId { get; set; }
     public IdentityUser? User { get; set; }
 
+    public string? GuardianUserId { get; set; }
+    public IdentityUser? GuardianUser { get; set; }
+
+    [StringLength(40)]
+    public string? Relationship { get; set; }
+
+    public bool IsDependent => !string.IsNullOrEmpty(GuardianUserId);
+
     public ICollection<Appointment> Appointments { get; set; } = [];
+    public ICollection<WaitlistEntry> WaitlistEntries { get; set; } = [];
 }

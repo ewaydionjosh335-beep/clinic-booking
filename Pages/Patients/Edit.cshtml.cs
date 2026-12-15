@@ -1,10 +1,12 @@
 using ClinicBooking.Models;
 using ClinicBooking.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace ClinicBooking.Pages.Patients;
 
+[Authorize(Roles = Roles.AdminStaffOrPatient)]
 public class EditModel(PatientService patientService, ClinicClock clock) : PageModel
 {
     public DateOnly ClinicToday => clock.Today;
@@ -16,13 +18,18 @@ public class EditModel(PatientService patientService, ClinicClock clock) : PageM
         if (!User.IsStaffOrAdmin())
         {
             var userId = User.GetUserId();
-            var ownPatient = userId is null ? null : await patientService.GetByUserIdAsync(userId);
-            if (ownPatient is null || ownPatient.Id != id)
+            if (userId is null || !await patientService.CanAccountAccessPatientAsync(userId, id))
             {
                 return Forbid();
             }
 
-            Patient = ownPatient;
+            var ownedPatient = await patientService.GetByIdAsync(id);
+            if (ownedPatient is null)
+            {
+                return NotFound();
+            }
+
+            Patient = ownedPatient;
             return Page();
         }
 
@@ -41,14 +48,13 @@ public class EditModel(PatientService patientService, ClinicClock clock) : PageM
         if (!User.IsStaffOrAdmin())
         {
             var userId = User.GetUserId();
-            var ownPatient = userId is null ? null : await patientService.GetByUserIdAsync(userId);
-            if (ownPatient is null || ownPatient.Id != id)
+            if (userId is null || !await patientService.CanAccountAccessPatientAsync(userId, id))
             {
                 return Forbid();
             }
 
-            // Never trust a Patient.Id posted from a patient form.
-            Patient.Id = ownPatient.Id;
+            // Never trust a Patient.Id posted from a patient form; bind strictly to the authorized route id.
+            Patient.Id = id;
         }
         else
         {

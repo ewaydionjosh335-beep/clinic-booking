@@ -29,12 +29,28 @@ public class AppointmentService(
     IEmailService emailService,
     ClinicClock clock,
     ILogger<AppointmentService> logger,
-    IOptions<ClinicOptions>? options = null)
+    IOptions<ClinicOptions>? options = null,
+    WaitlistService? waitlistService = null)
 {
     private const string ReferenceAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private readonly ClinicOptions _options = options?.Value ?? new ClinicOptions();
 
     public int PatientModifyCutoffHours => Math.Max(0, _options.PatientModifyCutoffHours);
+    public int NoShowGracePeriodMinutes => Math.Max(0, _options.NoShowGracePeriodMinutes);
+
+    public bool CanCheckIn(Appointment appointment, DateOnly? today = null) =>
+        appointment.Status == AppointmentStatus.Confirmed &&
+        DateOnly.FromDateTime(appointment.StartTime) == (today ?? clock.Today);
+
+    public bool CanStartConsultation(Appointment appointment) =>
+        appointment.Status == AppointmentStatus.Arrived;
+
+    public bool CanComplete(Appointment appointment) =>
+        appointment.Status == AppointmentStatus.InConsultation;
+
+    public bool CanMarkNoShow(Appointment appointment, DateTime? now = null) =>
+        appointment.Status == AppointmentStatus.Confirmed &&
+        (now ?? clock.Now) >= appointment.StartTime.AddMinutes(NoShowGracePeriodMinutes);
 
     public static string GenerateBookingReference()
     {
@@ -75,11 +91,13 @@ public class AppointmentService(
         int? doctorId = null,
         AppointmentStatus? status = null,
         int? patientId = null,
-        string? reference = null)
+        string? reference = null,
+        IReadOnlyCollection<int>? patientIds = null)
     {
         var query = db.Appointments
             .AsNoTracking()
             .Include(a => a.Patient)
+                .ThenInclude(p => p!.GuardianUser)
             .Include(a => a.Doctor)
             .Include(a => a.ClinicService)
             .AsQueryable();
@@ -104,6 +122,16 @@ public class AppointmentService(
         if (patientId.HasValue)
         {
             query = query.Where(a => a.PatientId == patientId.Value);
+        }
+
+        if (patientIds is not null)
+        {
+            if (patientIds.Count == 0)
+            {
+                return [];
+            }
+
+            query = query.Where(a => patientIds.Contains(a.PatientId));
         }
 
         if (!string.IsNullOrWhiteSpace(reference))
@@ -131,6 +159,9 @@ public class AppointmentService(
         db.Appointments
             .AsNoTracking()
             .Include(a => a.Patient)
+                .ThenInclude(p => p!.User)
+            .Include(a => a.Patient)
+                .ThenInclude(p => p!.GuardianUser)
             .Include(a => a.Doctor)
             .Include(a => a.ClinicService)
             .Include(a => a.StatusHistory.OrderBy(h => h.ChangedAtUtc))
@@ -446,6 +477,13 @@ public class AppointmentService(
         await db.SaveChangesAsync();
 
         var warning = await TrySendNotificationAsync(id, "declined", extraNote: trimmedReason);
+        if (waitlistService is not null)
+        {
+            await waitlistService.NotifyMatchingEntriesForFreedSlotAsync(
+                existing.DoctorId,
+                DateOnly.FromDateTime(existing.StartTime));
+        }
+
         return new AppointmentResult(true, Warning: warning, AppointmentId: id, BookingReference: existing.BookingReference);
     }
 
@@ -814,7 +852,114 @@ public class AppointmentService(
         await db.SaveChangesAsync();
 
         var warning = await TrySendNotificationAsync(id, "cancelled", extraNote: trimmedReason);
+        if (waitlistService is not null)
+        {
+            await waitlistService.NotifyMatchingEntriesForFreedSlotAsync(
+                existing.DoctorId,
+                DateOnly.FromDateTime(existing.StartTime));
+        }
+
         return new AppointmentResult(true, Warning: warning, AppointmentId: id, BookingReference: existing.BookingReference);
+    }
+
+    public async Task<AppointmentResult> CheckInAsync(int id, string? actor = null)
+    {
+        var today = clock.Today;
+        int? doctorId = null;
+
+        var result = await ExecuteInWriteTransactionAsync(async () =>
+        {
+            var existing = await db.Appointments.FindAsync(id);
+            if (existing is null)
+            {
+                return new AppointmentResult(false, "Appointment not found.");
+            }
+
+            if (existing.Status != AppointmentStatus.Confirmed)
+            {
+                return new AppointmentResult(false, "Only confirmed appointments can be checked in.");
+            }
+
+            if (DateOnly.FromDateTime(existing.StartTime) != today)
+            {
+                return new AppointmentResult(
+                    false,
+                    $"Patients can only be checked in on the appointment's clinic day ({today:yyyy-MM-dd} {clock.TimeZoneId}).");
+            }
+
+            var maxQueueNumber = await db.Appointments
+                .Where(a => a.DoctorId == existing.DoctorId && a.QueueDate == today && a.QueueNumber != null)
+                .Select(a => a.QueueNumber)
+                .MaxAsync();
+
+            var nextQueueNumber = (maxQueueNumber ?? 0) + 1;
+            var utcNow = clock.UtcNow;
+
+            existing.Status = AppointmentStatus.Arrived;
+            existing.QueueDate = today;
+            existing.QueueNumber = nextQueueNumber;
+            existing.ArrivedAtUtc = utcNow;
+
+            db.AppointmentStatusHistories.Add(new AppointmentStatusHistory
+            {
+                AppointmentId = existing.Id,
+                FromStatus = AppointmentStatus.Confirmed,
+                ToStatus = AppointmentStatus.Arrived,
+                Action = "Checked In",
+                ChangedBy = NormalizeActor(actor, isPatientActor: false),
+                Notes = $"Checked in (Queue #{nextQueueNumber}).",
+                ChangedAtUtc = utcNow
+            });
+
+            await db.SaveChangesAsync();
+            doctorId = existing.DoctorId;
+            return new AppointmentResult(true, AppointmentId: existing.Id, BookingReference: existing.BookingReference);
+        });
+
+        if (!result.Success || !doctorId.HasValue)
+        {
+            return result;
+        }
+
+        var warning = await TryNotifyNextInLineAsync(doctorId.Value, today);
+        return result with { Warning = warning };
+    }
+
+    public async Task<AppointmentResult> StartConsultationAsync(int id, string? actor = null)
+    {
+        var existing = await db.Appointments.FindAsync(id);
+        if (existing is null)
+        {
+            return new AppointmentResult(false, "Appointment not found.");
+        }
+
+        if (existing.Status != AppointmentStatus.Arrived)
+        {
+            return new AppointmentResult(false, "Only arrived patients can be moved to In Consultation.");
+        }
+
+        var utcNow = clock.UtcNow;
+        existing.Status = AppointmentStatus.InConsultation;
+        existing.ConsultationStartedAtUtc = utcNow;
+
+        db.AppointmentStatusHistories.Add(new AppointmentStatusHistory
+        {
+            AppointmentId = existing.Id,
+            FromStatus = AppointmentStatus.Arrived,
+            ToStatus = AppointmentStatus.InConsultation,
+            Action = "Consultation Started",
+            ChangedBy = NormalizeActor(actor, isPatientActor: false),
+            Notes = existing.QueueNumber.HasValue
+                ? $"Consultation started (Queue #{existing.QueueNumber})."
+                : "Consultation started.",
+            ChangedAtUtc = utcNow
+        });
+
+        await db.SaveChangesAsync();
+
+        var queueDate = existing.QueueDate ?? DateOnly.FromDateTime(existing.StartTime);
+        var warning = await TryNotifyNextInLineAsync(existing.DoctorId, queueDate);
+        return new AppointmentResult(true, Warning: warning, AppointmentId: existing.Id, BookingReference: existing.BookingReference);
     }
 
     public async Task<(bool Success, string? Error)> CompleteAsync(int id, string? actor = null)
@@ -825,16 +970,16 @@ public class AppointmentService(
             return (false, "Appointment not found.");
         }
 
-        if (existing.Status != AppointmentStatus.Confirmed)
+        if (existing.Status != AppointmentStatus.InConsultation)
         {
-            return (false, "Only confirmed appointments can be marked as completed.");
+            return (false, "Only appointments currently in consultation can be marked as completed.");
         }
 
         existing.Status = AppointmentStatus.Completed;
         db.AppointmentStatusHistories.Add(new AppointmentStatusHistory
         {
             AppointmentId = existing.Id,
-            FromStatus = AppointmentStatus.Confirmed,
+            FromStatus = AppointmentStatus.InConsultation,
             ToStatus = AppointmentStatus.Completed,
             Action = "Completed",
             ChangedBy = NormalizeActor(actor, isPatientActor: false),
@@ -859,6 +1004,14 @@ public class AppointmentService(
             return (false, "Only confirmed appointments can be marked as no-show.");
         }
 
+        var graceDeadline = existing.StartTime.AddMinutes(NoShowGracePeriodMinutes);
+        if (clock.Now < graceDeadline)
+        {
+            return (
+                false,
+                $"Appointments can only be marked as no-show after the {NoShowGracePeriodMinutes}-minute grace period ({graceDeadline:yyyy-MM-dd HH:mm} {clock.TimeZoneId}).");
+        }
+
         existing.Status = AppointmentStatus.NoShow;
         db.AppointmentStatusHistories.Add(new AppointmentStatusHistory
         {
@@ -873,6 +1026,71 @@ public class AppointmentService(
 
         await db.SaveChangesAsync();
         return (true, null);
+    }
+
+    private async Task<string?> TryNotifyNextInLineAsync(int doctorId, DateOnly queueDate)
+    {
+        var nextWaiting = await db.Appointments
+            .Include(a => a.Patient)
+                .ThenInclude(p => p!.User)
+            .Include(a => a.Patient)
+                .ThenInclude(p => p!.GuardianUser)
+            .Include(a => a.Doctor)
+            .Include(a => a.ClinicService)
+            .Where(a =>
+                a.DoctorId == doctorId &&
+                a.QueueDate == queueDate &&
+                a.Status == AppointmentStatus.Arrived)
+            .OrderBy(a => a.QueueNumber)
+            .ThenBy(a => a.ArrivedAtUtc)
+            .ThenBy(a => a.Id)
+            .FirstOrDefaultAsync();
+
+        if (nextWaiting is null ||
+            nextWaiting.NextInLineNotifiedAtUtc.HasValue ||
+            nextWaiting.Patient is null ||
+            nextWaiting.Doctor is null)
+        {
+            return null;
+        }
+
+        var patientName = $"{nextWaiting.Patient.FirstName} {nextWaiting.Patient.LastName}";
+        var refSuffix = string.IsNullOrWhiteSpace(nextWaiting.BookingReference)
+            ? string.Empty
+            : $" ({nextWaiting.BookingReference})";
+        var queueLabel = nextWaiting.QueueNumber.HasValue ? $"Queue #{nextWaiting.QueueNumber}" : "Next in queue";
+        var subject = $"ClinicBooking: You Are Next in Line{refSuffix}";
+
+        var body = $"""
+            Hello {patientName},
+
+            You are next in line to see {nextWaiting.Doctor.FullName} ({nextWaiting.Doctor.Specialization}).
+            Please remain near the consultation area and be ready when your name is called.
+
+            Queue Number: {queueLabel}
+            Reference: {nextWaiting.BookingReference}
+            Scheduled Time: {nextWaiting.StartTime:yyyy-MM-dd HH:mm} - {nextWaiting.EndTime:HH:mm} ({clock.TimeZoneId})
+
+            Thank you,
+            ClinicBooking
+            """;
+
+        try
+        {
+            var recipientEmail = PatientService.ResolveNotificationEmail(nextWaiting.Patient);
+            await emailService.SendAsync(recipientEmail, patientName, subject, body);
+            nextWaiting.NextInLineNotifiedAtUtc = clock.UtcNow;
+            await db.SaveChangesAsync();
+            return null;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(
+                ex,
+                "Failed to send next-in-line notification for appointment {AppointmentId}",
+                nextWaiting.Id);
+            return "Status updated, but the next-in-line notification email could not be sent.";
+        }
     }
 
     private string? ValidatePatientModifyCutoff(DateTime appointmentStartTime, DateTime referenceNow, string verb)
@@ -963,6 +1181,7 @@ public class AppointmentService(
 
             {intro}
 
+            Patient: {patientName}
             Reference: {appointment.BookingReference}
             Doctor: {appointment.Doctor.FullName} ({appointment.Doctor.Specialization})
             {serviceLine}Date & Time: {appointment.StartTime:yyyy-MM-dd HH:mm} - {appointment.EndTime:HH:mm} ({clock.TimeZoneId})
@@ -975,7 +1194,8 @@ public class AppointmentService(
 
         try
         {
-            await emailService.SendAsync(appointment.Patient.Email, patientName, subject, body);
+            var recipientEmail = PatientService.ResolveNotificationEmail(appointment.Patient);
+            await emailService.SendAsync(recipientEmail, patientName, subject, body);
             return null;
         }
         catch (Exception ex)

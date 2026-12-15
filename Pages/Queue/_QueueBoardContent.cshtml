@@ -1,0 +1,393 @@
+@using ClinicBooking.Models
+@using ClinicBooking.Services
+@model ClinicBooking.Pages.Queue.IndexModel
+@{
+    var board = Model.Board;
+    var isDoctor = Model.IsDoctorView;
+}
+
+<div class="cb-queue-live-bar">
+    <div class="cb-queue-live-meta">
+        <span class="cb-queue-live-dot" aria-hidden="true"></span>
+        <span>Live board &middot; refreshes every 20s &middot; Updated @board.GeneratedAtClinic.ToString("HH:mm:ss") (@board.TimeZoneId)</span>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-queue-refresh>Refresh now</button>
+</div>
+
+<section class="mb-4" aria-label="Queue summary">
+    <div class="row g-3">
+        <div class="col-6 col-md-4">
+            <div class="cb-stat-card @(board.WaitingCount > 0 ? "cb-stat-card-attention" : "")">
+                <div class="cb-stat-label">@(isDoctor ? "Waiting for You" : "Waiting Now")</div>
+                <div class="cb-stat-value">@board.WaitingCount</div>
+                <div class="cb-queue-stat-sub">Checked in today</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-4">
+            <div class="cb-stat-card">
+                <div class="cb-stat-label">In Consultation</div>
+                <div class="cb-stat-value">@board.InConsultationCount</div>
+                <div class="cb-queue-stat-sub">Active visits</div>
+            </div>
+        </div>
+        <div class="col-12 col-md-4">
+            <div class="cb-stat-card">
+                <div class="cb-stat-label">Longest Wait</div>
+                <div class="cb-stat-value @(board.LongestWaitMinutes >= 20 ? "cb-queue-wait-long" : "")">
+                    @(board.WaitingCount > 0 ? QueueService.FormatWaitDuration(board.LongestWaitMinutes) : "0 min")
+                </div>
+                <div class="cb-queue-stat-sub">
+                    @(board.WaitingCount > 0 && !string.IsNullOrEmpty(board.LongestWaitPatientName)
+                        ? board.LongestWaitPatientName
+                        : "No patients waiting")
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@if (isDoctor)
+{
+    var myGroup = board.DoctorGroups.FirstOrDefault();
+    var currentConsult = myGroup?.InConsultation;
+    var myWaiting = myGroup?.WaitingPatients ?? [];
+
+    @if (currentConsult is not null)
+    {
+        <section class="cb-queue-spotlight" aria-labelledby="current-consult-heading">
+            <div class="cb-queue-spotlight-head">
+                <div class="cb-section-title-group">
+                    <span class="cb-queue-num">#@currentConsult.QueueNumber</span>
+                    <h2 id="current-consult-heading" class="cb-section-title">Current Patient</h2>
+                </div>
+                <partial name="_AppointmentStatusBadge" model="currentConsult.Status" />
+            </div>
+
+            <div class="cb-queue-spotlight-grid">
+                <div>
+                    <div class="cb-detail-label">Patient</div>
+                    <div class="fw-semibold">@currentConsult.PatientName</div>
+                    <div class="text-muted small">@currentConsult.PatientEmail</div>
+                    @if (!string.IsNullOrWhiteSpace(currentConsult.PatientPhone))
+                    {
+                        <div class="text-muted small">@currentConsult.PatientPhone</div>
+                    }
+                </div>
+                <div>
+                    <div class="cb-detail-label">Service &amp; Reason</div>
+                    <div class="fw-semibold">@currentConsult.ServiceName</div>
+                    <div class="text-muted small">@currentConsult.Reason</div>
+                </div>
+                <div>
+                    <div class="cb-detail-label">Check-In &amp; Wait</div>
+                    <div class="small">Arrived: <strong>@currentConsult.ArrivedAtClinic.ToString("HH:mm")</strong></div>
+                    @if (currentConsult.ConsultationStartedAtClinic.HasValue)
+                    {
+                        <div class="small">Started: <strong>@currentConsult.ConsultationStartedAtClinic.Value.ToString("HH:mm")</strong></div>
+                    }
+                    <div class="small text-muted">Waited: @QueueService.FormatWaitDuration(currentConsult.WaitingMinutes)</div>
+                </div>
+            </div>
+
+            <div class="cb-form-actions mt-0 pt-3">
+                <form method="post" asp-page-handler="Complete" asp-route-id="@currentConsult.AppointmentId" class="d-md-inline">
+                    <button type="submit" class="btn btn-success">Mark Completed</button>
+                </form>
+                <a asp-page="/Appointments/Details" asp-route-id="@currentConsult.AppointmentId" class="btn btn-outline-secondary">View Details</a>
+            </div>
+        </section>
+    }
+
+    <section aria-labelledby="doctor-waiting-heading">
+        <div class="cb-section-header @(currentConsult is null ? "cb-section-header-first" : "")">
+            <div class="cb-section-title-group">
+                <h2 id="doctor-waiting-heading" class="cb-section-title">My Waiting Queue</h2>
+                <span class="cb-section-count">@myWaiting.Count</span>
+            </div>
+        </div>
+
+        @if (myWaiting.Count == 0)
+        {
+            <div class="cb-empty-inline">
+                No patients are currently waiting in your queue.
+            </div>
+        }
+        else
+        {
+            <div class="cb-table-card">
+                <div class="table-responsive">
+                    <table class="table cb-table-clean align-middle responsive-cards">
+                        <thead>
+                            <tr>
+                                <th>Queue</th>
+                                <th>Patient &amp; Contact</th>
+                                <th>Service &amp; Reason</th>
+                                <th>Arrived</th>
+                                <th>Waiting</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in myWaiting)
+                            {
+                                <tr>
+                                    <td data-label="Queue" class="text-lg-nowrap">
+                                        <div class="cb-cell-stack">
+                                            <span class="cb-queue-num">#@item.QueueNumber</span>
+                                            @if (item.IsNextInLine)
+                                            {
+                                                <div class="mt-1">
+                                                    <span class="cb-queue-next-pill">Next in line</span>
+                                                </div>
+                                            }
+                                        </div>
+                                    </td>
+                                    <td data-label="Patient & Contact">
+                                        <div class="cb-cell-stack">
+                                            <div class="fw-semibold">@item.PatientName</div>
+                                            <div class="text-muted small">@item.PatientEmail</div>
+                                            @if (!string.IsNullOrWhiteSpace(item.PatientPhone))
+                                            {
+                                                <div class="text-muted small">@item.PatientPhone</div>
+                                            }
+                                        </div>
+                                    </td>
+                                    <td data-label="Service & Reason" class="cb-cell-reason">
+                                        <div class="cb-cell-stack">
+                                            <div class="fw-semibold">@item.ServiceName</div>
+                                            <div class="text-muted small">@item.Reason</div>
+                                        </div>
+                                    </td>
+                                    <td data-label="Arrived" class="text-lg-nowrap">@item.ArrivedAtClinic.ToString("HH:mm")</td>
+                                    <td data-label="Waiting" class="text-lg-nowrap">
+                                        <span class="cb-queue-wait-time @(item.WaitingMinutes >= 20 ? "cb-queue-wait-long" : "")">
+                                            @QueueService.FormatWaitDuration(item.WaitingMinutes)
+                                        </span>
+                                    </td>
+                                    <td class="text-end text-lg-nowrap actions-cell">
+                                        <div class="cb-table-actions">
+                                            <form method="post" asp-page-handler="StartConsultation" asp-route-id="@item.AppointmentId" class="d-md-inline">
+                                                <button type="submit" class="btn btn-sm btn-primary">Start Consultation</button>
+                                            </form>
+                                            <a asp-page="/Appointments/Details" asp-route-id="@item.AppointmentId" class="btn btn-sm btn-outline-secondary">Details</a>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    </section>
+}
+else
+{
+    <section aria-labelledby="staff-waiting-heading">
+        <div class="cb-section-header cb-section-header-first">
+            <div class="cb-section-title-group">
+                <h2 id="staff-waiting-heading" class="cb-section-title">Waiting Now</h2>
+                <span class="cb-section-count @(board.WaitingCount > 0 ? "cb-section-count-warning" : "")">@board.WaitingCount</span>
+            </div>
+        </div>
+
+        @if (board.WaitingList.Count == 0)
+        {
+            <div class="cb-empty-inline">
+                No patients are currently waiting in the lobby. Check in a confirmed patient below when they arrive.
+            </div>
+        }
+        else
+        {
+            <div class="cb-table-card">
+                <div class="table-responsive">
+                    <table class="table cb-table-clean align-middle responsive-cards">
+                        <thead>
+                            <tr>
+                                <th>Queue</th>
+                                <th>Patient</th>
+                                <th>Doctor</th>
+                                <th>Service</th>
+                                <th>Arrived</th>
+                                <th>Waiting</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in board.WaitingList)
+                            {
+                                <tr>
+                                    <td data-label="Queue" class="text-lg-nowrap">
+                                        <div class="cb-cell-stack">
+                                            <span class="cb-queue-num">#@item.QueueNumber</span>
+                                            @if (item.IsNextInLine)
+                                            {
+                                                <div class="mt-1">
+                                                    <span class="cb-queue-next-pill">Next in line</span>
+                                                </div>
+                                            }
+                                        </div>
+                                    </td>
+                                    <td data-label="Patient">
+                                        <div class="cb-cell-stack">
+                                            <div class="fw-semibold">@item.PatientName</div>
+                                            <div class="text-muted small"><code>@item.BookingReference</code></div>
+                                        </div>
+                                    </td>
+                                    <td data-label="Doctor">@item.DoctorName</td>
+                                    <td data-label="Service">@item.ServiceName</td>
+                                    <td data-label="Arrived" class="text-lg-nowrap">@item.ArrivedAtClinic.ToString("HH:mm")</td>
+                                    <td data-label="Waiting" class="text-lg-nowrap">
+                                        <span class="cb-queue-wait-time @(item.WaitingMinutes >= 20 ? "cb-queue-wait-long" : "")">
+                                            @QueueService.FormatWaitDuration(item.WaitingMinutes)
+                                        </span>
+                                    </td>
+                                    <td class="text-end text-lg-nowrap actions-cell">
+                                        <div class="cb-table-actions">
+                                            <form method="post" asp-page-handler="StartConsultation" asp-route-id="@item.AppointmentId" class="d-md-inline">
+                                                <button type="submit" class="btn btn-sm btn-primary">Start Consultation</button>
+                                            </form>
+                                            <a asp-page="/Appointments/Details" asp-route-id="@item.AppointmentId" class="btn btn-sm btn-outline-secondary">Details</a>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    </section>
+
+    <section aria-labelledby="staff-inconsult-heading">
+        <div class="cb-section-header">
+            <div class="cb-section-title-group">
+                <h2 id="staff-inconsult-heading" class="cb-section-title">In Consultation</h2>
+                <span class="cb-section-count">@board.InConsultationCount</span>
+            </div>
+        </div>
+
+        @if (board.InConsultationList.Count == 0)
+        {
+            <div class="cb-empty-inline">
+                No consultations are currently in progress.
+            </div>
+        }
+        else
+        {
+            <div class="cb-table-card">
+                <div class="table-responsive">
+                    <table class="table cb-table-clean align-middle responsive-cards">
+                        <thead>
+                            <tr>
+                                <th>Queue</th>
+                                <th>Patient</th>
+                                <th>Doctor</th>
+                                <th>Started</th>
+                                <th>Wait Before Seen</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in board.InConsultationList)
+                            {
+                                <tr>
+                                    <td data-label="Queue" class="text-lg-nowrap">
+                                        <span class="cb-queue-num">#@item.QueueNumber</span>
+                                    </td>
+                                    <td data-label="Patient">
+                                        <div class="cb-cell-stack">
+                                            <div class="fw-semibold">@item.PatientName</div>
+                                            <div class="text-muted small">@item.ServiceName</div>
+                                        </div>
+                                    </td>
+                                    <td data-label="Doctor">@item.DoctorName</td>
+                                    <td data-label="Started" class="text-lg-nowrap">
+                                        @(item.ConsultationStartedAtClinic?.ToString("HH:mm") ?? "—")
+                                    </td>
+                                    <td data-label="Wait Before Seen" class="text-lg-nowrap">
+                                        @QueueService.FormatWaitDuration(item.WaitingMinutes)
+                                    </td>
+                                    <td class="text-end text-lg-nowrap actions-cell">
+                                        <div class="cb-table-actions">
+                                            <form method="post" asp-page-handler="Complete" asp-route-id="@item.AppointmentId" class="d-md-inline">
+                                                <button type="submit" class="btn btn-sm btn-outline-success">Complete</button>
+                                            </form>
+                                            <a asp-page="/Appointments/Details" asp-route-id="@item.AppointmentId" class="btn btn-sm btn-outline-secondary">Details</a>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    </section>
+
+    <section aria-labelledby="staff-checkin-heading">
+        <div class="cb-section-header">
+            <div class="cb-section-title-group">
+                <h2 id="staff-checkin-heading" class="cb-section-title">Confirmed Today — Ready to Check In</h2>
+                <span class="cb-section-count">@board.ReadyToCheckInToday.Count</span>
+            </div>
+        </div>
+
+        @if (board.ReadyToCheckInToday.Count == 0)
+        {
+            <div class="cb-empty-inline">
+                No confirmed appointments are awaiting check-in today.
+            </div>
+        }
+        else
+        {
+            <div class="cb-table-card">
+                <div class="table-responsive">
+                    <table class="table cb-table-clean align-middle responsive-cards">
+                        <thead>
+                            <tr>
+                                <th>Time</th>
+                                <th>Patient</th>
+                                <th>Doctor</th>
+                                <th>Service</th>
+                                <th>Status</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var appt in board.ReadyToCheckInToday)
+                            {
+                                <tr>
+                                    <td data-label="Time" class="text-lg-nowrap fw-semibold">
+                                        @appt.StartTime.ToString("HH:mm") – @appt.EndTime.ToString("HH:mm")
+                                    </td>
+                                    <td data-label="Patient">@appt.Patient?.FirstName @appt.Patient?.LastName</td>
+                                    <td data-label="Doctor">@appt.Doctor?.FullName</td>
+                                    <td data-label="Service">@(appt.ClinicService?.Name ?? "Custom visit")</td>
+                                    <td data-label="Status">
+                                        <partial name="_AppointmentStatusBadge" model="appt.Status" />
+                                    </td>
+                                    <td class="text-end text-lg-nowrap actions-cell">
+                                        <div class="cb-table-actions">
+                                            <form method="post" asp-page-handler="CheckIn" asp-route-id="@appt.Id" class="d-md-inline">
+                                                <button type="submit" class="btn btn-sm btn-primary">Check In</button>
+                                            </form>
+                                            @if (Model.CanMarkNoShow(appt))
+                                            {
+                                                <form method="post" asp-page-handler="MarkNoShow" asp-route-id="@appt.Id" class="d-md-inline"
+                                                      onsubmit="return confirm('Mark this appointment as No-Show?');">
+                                                    <button type="submit" class="btn btn-sm btn-outline-warning">No-Show</button>
+                                                </form>
+                                            }
+                                            <a asp-page="/Appointments/Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-secondary">Details</a>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    </section>
+}

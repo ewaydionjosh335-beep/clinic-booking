@@ -2,7 +2,13 @@
 @using ClinicBooking.Models
 @model IndexModel
 @{
-    ViewData["Title"] = Model.IsAdmin ? "Admin Dashboard" : Model.IsStaffOrAdmin ? "Staff Dashboard" : "My Dashboard";
+    ViewData["Title"] = Model.IsAdmin
+        ? "Admin Dashboard"
+        : Model.IsStaffOrAdmin
+            ? "Staff Dashboard"
+            : Model.IsDoctor
+                ? "Doctor Dashboard"
+                : "My Dashboard";
 }
 
 @if (Model.IsStaffOrAdmin)
@@ -23,9 +29,12 @@
                 </svg>
                 Book Appointment
             </a>
+            <a asp-page="/Calendar/Index" class="btn btn-outline-secondary">Staff Calendar</a>
+            <a asp-page="/Queue/Index" class="btn btn-outline-secondary">Waiting Queue</a>
             <a asp-page="/Patients/Create" class="btn btn-outline-secondary">Add Patient</a>
             @if (Model.IsAdmin)
             {
+                <a asp-page="/Reports/Index" class="btn btn-outline-secondary">Reports</a>
                 <a asp-page="/Doctors/Create" class="btn btn-outline-secondary">Add Doctor</a>
             }
         </div>
@@ -217,11 +226,26 @@
                                                     <button type="submit" class="btn btn-sm btn-outline-success">Confirm</button>
                                                 </form>
                                             }
-                                            @if (appt.Status == AppointmentStatus.Confirmed)
+                                            @if (Model.CanCheckIn(appt))
+                                            {
+                                                <form method="post" asp-page-handler="CheckIn" asp-route-id="@appt.Id" class="d-md-inline">
+                                                    <button type="submit" class="btn btn-sm btn-primary">Check In</button>
+                                                </form>
+                                            }
+                                            @if (Model.CanStartConsultation(appt))
+                                            {
+                                                <form method="post" asp-page-handler="StartConsultation" asp-route-id="@appt.Id" class="d-md-inline">
+                                                    <button type="submit" class="btn btn-sm btn-primary">Start</button>
+                                                </form>
+                                            }
+                                            @if (Model.CanComplete(appt))
                                             {
                                                 <form method="post" asp-page-handler="Complete" asp-route-id="@appt.Id" class="d-md-inline">
                                                     <button type="submit" class="btn btn-sm btn-outline-success">Complete</button>
                                                 </form>
+                                            }
+                                            @if (Model.CanMarkNoShow(appt))
+                                            {
                                                 <form method="post" asp-page-handler="MarkNoShow" asp-route-id="@appt.Id" class="d-md-inline"
                                                       onsubmit="return confirm('Mark this appointment as No-Show?');">
                                                     <button type="submit" class="btn btn-sm btn-outline-warning">No-Show</button>
@@ -295,6 +319,227 @@
         </section>
     }
 }
+else if (Model.IsDoctor)
+{
+    if (Model.OwnDoctor is null)
+    {
+        <div class="alert alert-warning cb-alert mt-3" role="alert">
+            <svg class="cb-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 8v4" />
+                <path d="M12 16h.01" />
+            </svg>
+            <div class="cb-alert-body">
+                Your login account is not yet linked to a doctor profile. Please contact a clinic administrator for assistance.
+            </div>
+        </div>
+    }
+    else
+    {
+        var todayCount = Model.DoctorTodaysAppointments.Count;
+        var upcomingCount = Model.DoctorUpcomingAppointments.Count;
+
+        <div class="page-header mb-4">
+            <div>
+                <h1 class="mb-0">Doctor Dashboard</h1>
+                <p class="cb-page-subtitle">@Model.OwnDoctor.FullName &middot; @Model.OwnDoctor.Specialization &middot; @Model.Today.ToString("dddd, MMMM d, yyyy")</p>
+            </div>
+            <div class="page-actions">
+                <a asp-page="/Queue/Index" class="btn btn-primary">My Queue</a>
+                <a asp-page="/Calendar/Index" class="btn btn-outline-secondary">My Calendar</a>
+                <a asp-page="/Appointments/Index" class="btn btn-outline-secondary">My Appointments</a>
+            </div>
+        </div>
+
+        <section aria-labelledby="doctor-today-heading">
+            <div class="cb-section-header cb-section-header-first">
+                <div class="cb-section-title-group">
+                    <h2 id="doctor-today-heading" class="cb-section-title">Today's Schedule</h2>
+                    <span class="cb-section-count">@todayCount</span>
+                </div>
+                <a asp-page="/Calendar/Index" asp-route-date="@Model.Today.ToString("yyyy-MM-dd")" class="cb-link-action">
+                    Open day calendar
+                    <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M5 12h14" />
+                        <path d="m12 5 7 7-7 7" />
+                    </svg>
+                </a>
+            </div>
+
+            @if (todayCount == 0)
+            {
+                <div class="cb-empty-inline">
+                    No appointments scheduled for you today.
+                </div>
+            }
+            else
+            {
+                <div class="cb-table-card">
+                    <div class="table-responsive">
+                        <table class="table cb-table-clean align-middle responsive-cards">
+                            <thead>
+                                <tr>
+                                    <th>Time</th>
+                                    <th>Patient &amp; Contact</th>
+                                    <th>Service &amp; Reason</th>
+                                    <th>Status</th>
+                                    <th class="text-end">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var appt in Model.DoctorTodaysAppointments)
+                                {
+                                    <tr>
+                                        <td data-label="Time" class="text-lg-nowrap fw-semibold">
+                                            @appt.StartTime.ToString("HH:mm") – @appt.EndTime.ToString("HH:mm")
+                                        </td>
+                                        <td data-label="Patient & Contact">
+                                            <div class="cb-cell-stack">
+                                                <div class="fw-semibold">@appt.Patient?.FirstName @appt.Patient?.LastName</div>
+                                                <div class="text-muted small">@appt.Patient?.Email</div>
+                                                @if (!string.IsNullOrWhiteSpace(appt.Patient?.Phone))
+                                                {
+                                                    <div class="text-muted small">@appt.Patient.Phone</div>
+                                                }
+                                            </div>
+                                        </td>
+                                        <td data-label="Service & Reason" class="cb-cell-reason">
+                                            <div class="cb-cell-stack">
+                                                <div class="fw-semibold">@(appt.ClinicService?.Name ?? "Custom visit")</div>
+                                                <div class="text-muted small">@appt.Reason</div>
+                                            </div>
+                                        </td>
+                                        <td data-label="Status">
+                                            <partial name="_AppointmentStatusBadge" model="appt.Status" />
+                                        </td>
+                                        <td class="text-end text-lg-nowrap actions-cell">
+                                            <div class="cb-table-actions">
+                                                <a asp-page="/Appointments/Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-secondary">Details</a>
+                                                @if (Model.CanStartConsultation(appt))
+                                                {
+                                                    <form method="post" asp-page-handler="StartConsultation" asp-route-id="@appt.Id" class="d-md-inline">
+                                                        <button type="submit" class="btn btn-sm btn-primary">Start</button>
+                                                    </form>
+                                                }
+                                                @if (Model.CanComplete(appt))
+                                                {
+                                                    <form method="post" asp-page-handler="Complete" asp-route-id="@appt.Id" class="d-md-inline">
+                                                        <button type="submit" class="btn btn-sm btn-outline-success">Complete</button>
+                                                    </form>
+                                                }
+                                                @if (Model.CanMarkNoShow(appt))
+                                                {
+                                                    <form method="post" asp-page-handler="MarkNoShow" asp-route-id="@appt.Id" class="d-md-inline"
+                                                          onsubmit="return confirm('Mark this appointment as No-Show?');">
+                                                        <button type="submit" class="btn btn-sm btn-outline-warning">No-Show</button>
+                                                    </form>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+        </section>
+
+        <section aria-labelledby="doctor-upcoming-heading">
+            <div class="cb-section-header">
+                <div class="cb-section-title-group">
+                    <h2 id="doctor-upcoming-heading" class="cb-section-title">Upcoming Appointments</h2>
+                    <span class="cb-section-count">@upcomingCount</span>
+                </div>
+                <a asp-page="/Calendar/Index" asp-route-view="week" class="cb-link-action">
+                    View week
+                    <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M5 12h14" />
+                        <path d="m12 5 7 7-7 7" />
+                    </svg>
+                </a>
+            </div>
+
+            @if (upcomingCount == 0)
+            {
+                <div class="cb-empty-inline">
+                    No upcoming appointments scheduled after today.
+                </div>
+            }
+            else
+            {
+                <div class="cb-table-card">
+                    <div class="table-responsive">
+                        <table class="table cb-table-clean align-middle responsive-cards">
+                            <thead>
+                                <tr>
+                                    <th>Date &amp; Time</th>
+                                    <th>Patient &amp; Contact</th>
+                                    <th>Service &amp; Reason</th>
+                                    <th>Status</th>
+                                    <th class="text-end">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var appt in Model.DoctorUpcomingAppointments)
+                                {
+                                    <tr>
+                                        <td data-label="Date & Time" class="text-lg-nowrap fw-semibold">
+                                            @appt.StartTime.ToString("ddd, MMM d · HH:mm") – @appt.EndTime.ToString("HH:mm")
+                                        </td>
+                                        <td data-label="Patient & Contact">
+                                            <div class="cb-cell-stack">
+                                                <div class="fw-semibold">@appt.Patient?.FirstName @appt.Patient?.LastName</div>
+                                                <div class="text-muted small">@appt.Patient?.Email</div>
+                                                @if (!string.IsNullOrWhiteSpace(appt.Patient?.Phone))
+                                                {
+                                                    <div class="text-muted small">@appt.Patient.Phone</div>
+                                                }
+                                            </div>
+                                        </td>
+                                        <td data-label="Service & Reason" class="cb-cell-reason">
+                                            <div class="cb-cell-stack">
+                                                <div class="fw-semibold">@(appt.ClinicService?.Name ?? "Custom visit")</div>
+                                                <div class="text-muted small">@appt.Reason</div>
+                                            </div>
+                                        </td>
+                                        <td data-label="Status">
+                                            <partial name="_AppointmentStatusBadge" model="appt.Status" />
+                                        </td>
+                                        <td class="text-end text-lg-nowrap actions-cell">
+                                            <div class="cb-table-actions">
+                                                <a asp-page="/Appointments/Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-secondary">Details</a>
+                                                @if (Model.CanStartConsultation(appt))
+                                                {
+                                                    <form method="post" asp-page-handler="StartConsultation" asp-route-id="@appt.Id" class="d-md-inline">
+                                                        <button type="submit" class="btn btn-sm btn-primary">Start</button>
+                                                    </form>
+                                                }
+                                                @if (Model.CanComplete(appt))
+                                                {
+                                                    <form method="post" asp-page-handler="Complete" asp-route-id="@appt.Id" class="d-md-inline">
+                                                        <button type="submit" class="btn btn-sm btn-outline-success">Complete</button>
+                                                    </form>
+                                                }
+                                                @if (Model.CanMarkNoShow(appt))
+                                                {
+                                                    <form method="post" asp-page-handler="MarkNoShow" asp-route-id="@appt.Id" class="d-md-inline"
+                                                          onsubmit="return confirm('Mark this appointment as No-Show?');">
+                                                        <button type="submit" class="btn btn-sm btn-outline-warning">No-Show</button>
+                                                    </form>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+        </section>
+    }
+}
 else if (Model.OwnPatient is null)
 {
     <div class="alert alert-warning cb-alert mt-3" role="alert">
@@ -326,6 +571,8 @@ else
                 </svg>
                 Book Appointment
             </a>
+            <a asp-page="/Account/Family" class="btn btn-outline-secondary">Family (@Model.Dependents.Count)</a>
+            <a asp-page="/Waitlist/Index" class="btn btn-outline-secondary">Waitlist</a>
             <a asp-page="/Patients/Details" asp-route-id="@Model.OwnPatient.Id" class="btn btn-outline-secondary">My Profile</a>
         </div>
     </div>
@@ -348,6 +595,12 @@ else
                         @nextAppointment.StartTime.ToString("dddd, MMM d, yyyy") &middot; @nextAppointment.StartTime.ToString("HH:mm") – @nextAppointment.EndTime.ToString("HH:mm")
                     </div>
                     <ul class="cb-next-visit-meta">
+                        @if (Model.Dependents.Count > 0 && nextAppointment.Patient is not null)
+                        {
+                            <li>
+                                <span>Patient: <strong>@nextAppointment.Patient.FirstName @nextAppointment.Patient.LastName</strong></span>
+                            </li>
+                        }
                         <li>
                             <span>Doctor: <strong>@nextAppointment.Doctor?.FullName</strong></span>
                         </li>
@@ -359,6 +612,10 @@ else
 
                 <div class="cb-next-visit-actions">
                     <a asp-page="/Appointments/Details" asp-route-id="@nextAppointment.Id" class="btn btn-outline-secondary btn-sm">View Details</a>
+                    @if (nextAppointment.Status == AppointmentStatus.Confirmed)
+                    {
+                        <a asp-page="/Appointments/Details" asp-page-handler="DownloadIcs" asp-route-id="@nextAppointment.Id" class="btn btn-outline-primary btn-sm">Add to Calendar</a>
+                    }
                     @if (canModifyNext)
                     {
                         <a asp-page="/Appointments/Reschedule" asp-route-id="@nextAppointment.Id" class="btn btn-outline-primary btn-sm">Reschedule</a>

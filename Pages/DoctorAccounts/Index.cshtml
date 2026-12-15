@@ -1,0 +1,101 @@
+@page
+@model ClinicBooking.Pages.DoctorAccounts.IndexModel
+@{
+    ViewData["Title"] = "Doctor Accounts";
+}
+
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">Doctor Accounts</h1>
+        <p class="cb-page-subtitle">Manage physician login access linked to doctor records.</p>
+    </div>
+    <div class="page-actions">
+        @if (Model.UnlinkedDoctorCount > 0)
+        {
+            <a asp-page="./Create" class="btn btn-primary">
+                <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 5v14" />
+                    <path d="M5 12h14" />
+                </svg>
+                Add Doctor Account
+            </a>
+        }
+        <a asp-page="/Doctors/Index" class="btn btn-outline-secondary">Doctors Directory</a>
+    </div>
+</div>
+
+@if (Model.DoctorAccounts.Count == 0)
+{
+    <div class="cb-empty-state">
+        <h2 class="cb-empty-title">No doctor accounts yet</h2>
+        <p class="cb-empty-copy">Create a doctor account linked to an existing physician so they can view their own schedule and update visit outcomes.</p>
+        <div class="form-actions justify-content-md-center">
+            @if (Model.UnlinkedDoctorCount > 0)
+            {
+                <a asp-page="./Create" class="btn btn-primary">Add Doctor Account</a>
+            }
+            else
+            {
+                <a asp-page="/Doctors/Create" class="btn btn-primary">Add Doctor First</a>
+            }
+        </div>
+    </div>
+}
+else
+{
+    <div class="cb-table-card">
+        <div class="table-responsive">
+            <table class="table cb-table-clean align-middle responsive-cards">
+                <thead>
+                    <tr>
+                        <th>Doctor</th>
+                        <th>Login Email</th>
+                        <th>Account Status</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var account in Model.DoctorAccounts)
+                    {
+                        <tr>
+                            <td data-label="Doctor">
+                                <div class="cb-cell-stack">
+                                    <div class="fw-semibold">@account.DoctorName</div>
+                                    <div class="text-muted small">@account.Specialization</div>
+                                </div>
+                            </td>
+                            <td data-label="Login Email">@account.Email</td>
+                            <td data-label="Account Status">
+                                @if (account.AccountIsActive)
+                                {
+                                    <span class="badge bg-success">Active</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">Deactivated</span>
+                                }
+                            </td>
+                            <td class="text-end text-nowrap actions-cell">
+                                <div class="cb-table-actions">
+                                    @if (account.AccountIsActive)
+                                    {
+                                        <form method="post" asp-page-handler="Deactivate" asp-route-id="@account.UserId" class="d-md-inline"
+                                              onsubmit="return confirm('Deactivate this doctor account? They will no longer be able to sign in.');">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">Deactivate</button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <form method="post" asp-page-handler="Reactivate" asp-route-id="@account.UserId" class="d-md-inline">
+                                            <button type="submit" class="btn btn-sm btn-outline-success">Reactivate</button>
+                                        </form>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

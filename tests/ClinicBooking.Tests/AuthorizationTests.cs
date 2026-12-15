@@ -74,6 +74,11 @@ public class AuthorizationTests : IDisposable
     [InlineData(typeof(Pages.ClinicServices.IndexModel), Roles.Admin)]
     [InlineData(typeof(Pages.ClinicServices.CreateModel), Roles.Admin)]
     [InlineData(typeof(Pages.ClinicServices.EditModel), Roles.Admin)]
+    [InlineData(typeof(Pages.Staff.IndexModel), Roles.Admin)]
+    [InlineData(typeof(Pages.Staff.CreateModel), Roles.Admin)]
+    [InlineData(typeof(Pages.DoctorAccounts.IndexModel), Roles.Admin)]
+    [InlineData(typeof(Pages.DoctorAccounts.CreateModel), Roles.Admin)]
+    [InlineData(typeof(Pages.Reports.IndexModel), Roles.Admin)]
     [InlineData(typeof(Pages.Doctors.IndexModel), Roles.AdminOrStaff)]
     [InlineData(typeof(Pages.Doctors.DetailsModel), Roles.AdminOrStaff)]
     [InlineData(typeof(Pages.Patients.IndexModel), Roles.AdminOrStaff)]
@@ -81,6 +86,14 @@ public class AuthorizationTests : IDisposable
     [InlineData(typeof(Pages.Patients.DeleteModel), Roles.AdminOrStaff)]
     [InlineData(typeof(Pages.Patients.LinkAccountModel), Roles.AdminOrStaff)]
     [InlineData(typeof(Pages.Appointments.EditModel), Roles.AdminOrStaff)]
+    [InlineData(typeof(Pages.Calendar.IndexModel), Roles.AdminStaffOrDoctor)]
+    [InlineData(typeof(Pages.Queue.IndexModel), Roles.AdminStaffOrDoctor)]
+    [InlineData(typeof(Pages.Appointments.CreateModel), Roles.AdminStaffOrPatient)]
+    [InlineData(typeof(Pages.Appointments.RescheduleModel), Roles.AdminStaffOrPatient)]
+    [InlineData(typeof(Pages.Patients.DetailsModel), Roles.AdminStaffOrPatient)]
+    [InlineData(typeof(Pages.Patients.EditModel), Roles.AdminStaffOrPatient)]
+    [InlineData(typeof(Pages.Account.FamilyModel), Roles.Patient)]
+    [InlineData(typeof(Pages.Waitlist.IndexModel), Roles.Patient)]
     public void PageModels_HaveExpectedAuthorizeRoles(Type pageModelType, string expectedRoles)
     {
         var attr = pageModelType.GetCustomAttribute<AuthorizeAttribute>();

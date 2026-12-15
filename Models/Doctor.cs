@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Identity;
 
 namespace ClinicBooking.Models;
 
@@ -17,6 +18,9 @@ public class Doctor
     public string Email { get; set; } = string.Empty;
 
     public bool IsActive { get; set; } = true;
+
+    public string? UserId { get; set; }
+    public IdentityUser? User { get; set; }
 
     public ICollection<Appointment> Appointments { get; set; } = [];
     public ICollection<DoctorSchedule> Schedules { get; set; } = [];

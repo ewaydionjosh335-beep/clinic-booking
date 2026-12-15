@@ -1,0 +1,91 @@
+@page
+@model ClinicBooking.Pages.Queue.IndexModel
+@{
+    ViewData["Title"] = Model.IsDoctorView ? "My Queue" : "Waiting Queue";
+}
+
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">@(Model.IsDoctorView ? "My Queue" : "Waiting Now")</h1>
+        <p class="cb-page-subtitle">
+            @Model.Board.ClinicDate.ToString("dddd, MMMM d, yyyy")
+            @if (Model.IsDoctorView && Model.OwnDoctor is not null)
+            {
+                <span aria-hidden="true">&middot;</span>
+                <span>@Model.OwnDoctor.FullName</span>
+            }
+            <span aria-hidden="true">&middot;</span>
+            <span>@Model.Board.TimeZoneId</span>
+        </p>
+    </div>
+    <div class="page-actions">
+        <a asp-page="/Calendar/Index" class="btn btn-outline-secondary">@(Model.IsDoctorView ? "My Calendar" : "Staff Calendar")</a>
+        <a asp-page="/Appointments/Index" asp-route-Date="@Model.Board.ClinicDate.ToString("yyyy-MM-dd")" class="btn btn-outline-secondary">Today's Appointments</a>
+    </div>
+</div>
+
+<div id="queueBoardLive"
+     data-poll-url="@Url.Page("./Index", "BoardPartial")"
+     data-poll-interval-ms="20000"
+     aria-live="polite">
+    <partial name="_QueueBoardContent" model="Model" />
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var container = document.getElementById("queueBoardLive");
+            if (!container) return;
+
+            var pollUrl = container.getAttribute("data-poll-url");
+            var intervalMs = Number(container.getAttribute("data-poll-interval-ms")) || 20000;
+            if (!pollUrl) return;
+
+            var inFlight = false;
+            var submitting = false;
+
+            document.addEventListener("submit", function () {
+                submitting = true;
+            });
+
+            function refreshBoard() {
+                if (inFlight || submitting || document.hidden) return;
+                inFlight = true;
+
+                fetch(pollUrl, {
+                    headers: { "X-Requested-With": "XMLHttpRequest" },
+                    cache: "no-store"
+                })
+                    .then(function (resp) {
+                        if (!resp.ok) throw new Error("Refresh failed");
+                        return resp.text();
+                    })
+                    .then(function (html) {
+                        if (!submitting) {
+                            container.innerHTML = html;
+                        }
+                    })
+                    .catch(function () {
+                        // Silently keep current view until the next 20s poll.
+                    })
+                    .finally(function () {
+                        inFlight = false;
+                    });
+            }
+
+            container.addEventListener("click", function (ev) {
+                var target = ev.target;
+                if (target && target.closest && target.closest("[data-queue-refresh]")) {
+                    refreshBoard();
+                }
+            });
+
+            window.setInterval(refreshBoard, intervalMs);
+            document.addEventListener("visibilitychange", function () {
+                if (!document.hidden) {
+                    refreshBoard();
+                }
+            });
+        })();
+    </script>
+}

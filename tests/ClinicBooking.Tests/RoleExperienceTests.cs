@@ -193,13 +193,21 @@ public class RoleExperienceTests : IDisposable
     {
         await DemoDataSeeder.SeedAsync(_provider);
         var firstCount = await _db.Appointments.CountAsync();
+        var firstWaitlistCount = await _db.WaitlistEntries.CountAsync();
+        var firstDependentCount = await _db.Patients.CountAsync(p => p.GuardianUserId != null);
 
-        // Calling a second time must be idempotent (no duplicate appointments).
+        // Calling a second time must be idempotent (no duplicate appointments, dependents, or waitlist entries).
         await DemoDataSeeder.SeedAsync(_provider);
         var secondCount = await _db.Appointments.CountAsync();
+        var secondWaitlistCount = await _db.WaitlistEntries.CountAsync();
+        var secondDependentCount = await _db.Patients.CountAsync(p => p.GuardianUserId != null);
 
-        Assert.Equal(8, firstCount);
+        Assert.Equal(11, firstCount);
         Assert.Equal(firstCount, secondCount);
+        Assert.Equal(1, firstWaitlistCount);
+        Assert.Equal(firstWaitlistCount, secondWaitlistCount);
+        Assert.Equal(1, firstDependentCount);
+        Assert.Equal(firstDependentCount, secondDependentCount);
 
         var demoPatientUser = await _userManager.FindByEmailAsync(DemoDataSeeder.DemoPatientEmail);
         Assert.NotNull(demoPatientUser);

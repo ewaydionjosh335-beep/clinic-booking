@@ -1,10 +1,12 @@
 using ClinicBooking.Models;
 using ClinicBooking.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace ClinicBooking.Pages.Patients;
 
+[Authorize(Roles = Roles.AdminStaffOrPatient)]
 public class DetailsModel(PatientService patientService) : PageModel
 {
     public Patient Patient { get; private set; } = null!;
@@ -14,13 +16,18 @@ public class DetailsModel(PatientService patientService) : PageModel
         if (!User.IsStaffOrAdmin())
         {
             var userId = User.GetUserId();
-            var ownPatient = userId is null ? null : await patientService.GetByUserIdAsync(userId);
-            if (ownPatient is null || ownPatient.Id != id)
+            if (userId is null || !await patientService.CanAccountAccessPatientAsync(userId, id))
             {
                 return Forbid();
             }
 
-            Patient = ownPatient;
+            var ownedPatient = await patientService.GetByIdAsync(id);
+            if (ownedPatient is null)
+            {
+                return NotFound();
+            }
+
+            Patient = ownedPatient;
             return Page();
         }
 

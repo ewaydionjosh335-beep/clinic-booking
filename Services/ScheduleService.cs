@@ -354,11 +354,13 @@ public class ScheduleService(AppDbContext db, ClinicClock clock)
         return (true, null);
     }
 
-    public async Task<DayAvailabilityPlan> GetDayAvailabilityPlanAsync(int doctorId, DateOnly date)
+    public static DayAvailabilityPlan EvaluateDayAvailabilityPlan(
+        string doctorName,
+        DateOnly date,
+        ClinicHoliday? holiday,
+        DoctorLeave? leave,
+        IReadOnlyList<DoctorSchedule> doctorSchedules)
     {
-        var holiday = await db.ClinicHolidays
-            .AsNoTracking()
-            .FirstOrDefaultAsync(h => h.Date == date);
         if (holiday is not null)
         {
             return new DayAvailabilityPlan(
@@ -375,15 +377,6 @@ public class ScheduleService(AppDbContext db, ClinicClock clock)
                 []);
         }
 
-        var doctorName = await db.Doctors
-            .AsNoTracking()
-            .Where(d => d.Id == doctorId)
-            .Select(d => d.FullName)
-            .FirstOrDefaultAsync() ?? $"Doctor #{doctorId}";
-
-        var leave = await db.DoctorLeaves
-            .AsNoTracking()
-            .FirstOrDefaultAsync(l => l.DoctorId == doctorId && l.StartDate <= date && l.EndDate >= date);
         if (leave is not null)
         {
             return new DayAvailabilityPlan(
@@ -392,12 +385,7 @@ public class ScheduleService(AppDbContext db, ClinicClock clock)
                 []);
         }
 
-        var customSchedules = await db.DoctorSchedules
-            .AsNoTracking()
-            .Where(s => s.DoctorId == doctorId)
-            .ToListAsync();
-
-        if (customSchedules.Count == 0)
+        if (doctorSchedules.Count == 0)
         {
             return new DayAvailabilityPlan(
                 true,
@@ -407,7 +395,7 @@ public class ScheduleService(AppDbContext db, ClinicClock clock)
                 ClinicClose);
         }
 
-        var daySchedule = customSchedules.FirstOrDefault(s => s.DayOfWeek == date.DayOfWeek);
+        var daySchedule = doctorSchedules.FirstOrDefault(s => s.DayOfWeek == date.DayOfWeek);
         if (daySchedule is null || !daySchedule.IsWorkingDay)
         {
             return new DayAvailabilityPlan(
@@ -437,6 +425,43 @@ public class ScheduleService(AppDbContext db, ClinicClock clock)
             [(daySchedule.StartTime, daySchedule.EndTime)],
             daySchedule.StartTime,
             daySchedule.EndTime);
+    }
+
+    public async Task<DayAvailabilityPlan> GetDayAvailabilityPlanAsync(int doctorId, DateOnly date)
+    {
+        var holiday = await db.ClinicHolidays
+            .AsNoTracking()
+            .FirstOrDefaultAsync(h => h.Date == date);
+        if (holiday is not null)
+        {
+            return EvaluateDayAvailabilityPlan($"Doctor #{doctorId}", date, holiday, null, []);
+        }
+
+        if (date.DayOfWeek == DayOfWeek.Sunday)
+        {
+            return EvaluateDayAvailabilityPlan($"Doctor #{doctorId}", date, null, null, []);
+        }
+
+        var doctorName = await db.Doctors
+            .AsNoTracking()
+            .Where(d => d.Id == doctorId)
+            .Select(d => d.FullName)
+            .FirstOrDefaultAsync() ?? $"Doctor #{doctorId}";
+
+        var leave = await db.DoctorLeaves
+            .AsNoTracking()
+            .FirstOrDefaultAsync(l => l.DoctorId == doctorId && l.StartDate <= date && l.EndDate >= date);
+        if (leave is not null)
+        {
+            return EvaluateDayAvailabilityPlan(doctorName, date, null, leave, []);
+        }
+
+        var customSchedules = await db.DoctorSchedules
+            .AsNoTracking()
+            .Where(s => s.DoctorId == doctorId)
+            .ToListAsync();
+
+        return EvaluateDayAvailabilityPlan(doctorName, date, null, null, customSchedules);
     }
 
     public async Task<string?> ValidateAppointmentAgainstScheduleAsync(

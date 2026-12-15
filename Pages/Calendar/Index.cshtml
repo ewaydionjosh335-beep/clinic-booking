@@ -1,0 +1,487 @@
+@page
+@using ClinicBooking.Models
+@using ClinicBooking.Services
+@inject ClinicClock ClinicClock
+@model ClinicBooking.Pages.Calendar.IndexModel
+@{
+    ViewData["Title"] = Model.IsDoctorView ? "My Calendar" : "Staff Calendar";
+    var cal = Model.Calendar;
+    var isWeek = cal.Mode == CalendarViewMode.Week;
+    var isDoctorView = Model.IsDoctorView;
+    var routeDoctorId = isDoctorView ? (int?)null : Model.DoctorId;
+    var selectedDateParam = cal.SelectedDate.ToString("yyyy-MM-dd");
+    var todayParam = cal.Today.ToString("yyyy-MM-dd");
+    var prevParam = cal.PreviousDate.ToString("yyyy-MM-dd");
+    var nextParam = cal.NextDate.ToString("yyyy-MM-dd");
+    var isViewingToday = cal.Today >= cal.RangeStart && cal.Today <= cal.RangeEnd;
+
+    string StatusSlug(AppointmentStatus status) => status switch
+    {
+        AppointmentStatus.Pending => "pending",
+        AppointmentStatus.Confirmed => "confirmed",
+        AppointmentStatus.Arrived => "arrived",
+        AppointmentStatus.InConsultation => "inconsultation",
+        AppointmentStatus.Completed => "completed",
+        AppointmentStatus.Cancelled => "cancelled",
+        AppointmentStatus.NoShow => "noshow",
+        _ => "cancelled"
+    };
+
+    string BlockSlug(UnavailableBlockKind kind) => kind switch
+    {
+        UnavailableBlockKind.Break => "break",
+        UnavailableBlockKind.Leave => "leave",
+        UnavailableBlockKind.Holiday => "holiday",
+        _ => "nonworking"
+    };
+}
+
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">@(isDoctorView ? "My Calendar" : "Staff Calendar")</h1>
+        <p class="cb-page-subtitle">
+            @Model.RangeHeading
+            @if ((isWeek || isDoctorView) && cal.SelectedDoctor is not null)
+            {
+                <span aria-hidden="true">&middot;</span>
+                <span>@cal.SelectedDoctor.FullName</span>
+            }
+            <span aria-hidden="true">&middot;</span>
+            <span>@ClinicClock.IanaTimeZoneId</span>
+        </p>
+    </div>
+    <div class="page-actions">
+        @if (cal.CanBookFromSlots)
+        {
+            <a asp-page="/Appointments/Create"
+               asp-route-doctorId="@cal.SelectedDoctor?.Id"
+               asp-route-date="@selectedDateParam"
+               class="btn btn-primary">
+                <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 5v14" />
+                    <path d="M5 12h14" />
+                </svg>
+                Book Appointment
+            </a>
+        }
+        <a asp-page="/Appointments/Index" asp-route-Date="@selectedDateParam" class="btn btn-outline-secondary">@(isDoctorView ? "My Appointments" : "Appointments List")</a>
+    </div>
+</div>
+
+<section class="cb-cal-toolbar" aria-label="Calendar controls">
+    <div class="cb-cal-toolbar-row">
+        <div class="cb-cal-nav-group" role="group" aria-label="Date navigation">
+            <a asp-page="./Index"
+               asp-route-view="@Model.ActiveViewKey"
+               asp-route-date="@prevParam"
+               asp-route-doctorId="@routeDoctorId"
+               asp-route-includeCancelled="@(cal.IncludeCancelled ? "true" : null)"
+               class="btn btn-outline-secondary cb-cal-nav-btn"
+               aria-label="@(isWeek ? "Previous week" : "Previous day")">
+                <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m15 18-6-6 6-6" />
+                </svg>
+                <span>Previous</span>
+            </a>
+            <a asp-page="./Index"
+               asp-route-view="@Model.ActiveViewKey"
+               asp-route-date="@todayParam"
+               asp-route-doctorId="@routeDoctorId"
+               asp-route-includeCancelled="@(cal.IncludeCancelled ? "true" : null)"
+               class="btn @(isViewingToday ? "btn-outline-primary" : "btn-outline-secondary") cb-cal-nav-btn">
+                Today
+            </a>
+            <a asp-page="./Index"
+               asp-route-view="@Model.ActiveViewKey"
+               asp-route-date="@nextParam"
+               asp-route-doctorId="@routeDoctorId"
+               asp-route-includeCancelled="@(cal.IncludeCancelled ? "true" : null)"
+               class="btn btn-outline-secondary cb-cal-nav-btn"
+               aria-label="@(isWeek ? "Next week" : "Next day")">
+                <span>Next</span>
+                <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m9 18 6-6-6-6" />
+                </svg>
+            </a>
+        </div>
+
+        <div class="cb-cal-view-switch" role="group" aria-label="Calendar view">
+            <a asp-page="./Index"
+               asp-route-view="day"
+               asp-route-date="@selectedDateParam"
+               asp-route-doctorId="@routeDoctorId"
+               asp-route-includeCancelled="@(cal.IncludeCancelled ? "true" : null)"
+               class="cb-cal-switch-btn @(!isWeek ? "is-active" : "")"
+               aria-current="@(!isWeek ? "page" : null)">
+                Day
+            </a>
+            <a asp-page="./Index"
+               asp-route-view="week"
+               asp-route-date="@selectedDateParam"
+               asp-route-doctorId="@routeDoctorId"
+               asp-route-includeCancelled="@(cal.IncludeCancelled ? "true" : null)"
+               class="cb-cal-switch-btn @(isWeek ? "is-active" : "")"
+               aria-current="@(isWeek ? "page" : null)">
+                Week
+            </a>
+        </div>
+    </div>
+
+    <form method="get" id="calendarFilterForm" class="cb-cal-filter-row">
+        <input type="hidden" name="view" value="@Model.ActiveViewKey" />
+
+        <div class="cb-cal-filter-field">
+            <label for="calendarDateInput" class="form-label">Date</label>
+            <input id="calendarDateInput"
+                   name="date"
+                   type="date"
+                   value="@selectedDateParam"
+                   class="form-control" />
+        </div>
+
+        @if (!isDoctorView && cal.ActiveDoctors.Count > 0)
+        {
+            <div class="cb-cal-filter-field cb-cal-doctor-field @(!isWeek ? "d-md-none" : "")">
+                <label for="calendarDoctorSelect" class="form-label">Doctor</label>
+                <select id="calendarDoctorSelect"
+                        name="doctorId"
+                        asp-items="Model.DoctorOptions"
+                        class="form-select"></select>
+            </div>
+        }
+
+        <div class="cb-cal-filter-check">
+            <div class="form-check">
+                <input id="calendarIncludeCancelled"
+                       name="includeCancelled"
+                       value="true"
+                       type="checkbox"
+                       class="form-check-input"
+                       checked="@cal.IncludeCancelled" />
+                <label for="calendarIncludeCancelled" class="form-check-label">Show cancelled</label>
+            </div>
+        </div>
+
+        <div class="cb-cal-filter-submit">
+            <button type="submit" class="btn btn-outline-secondary">Apply</button>
+        </div>
+    </form>
+</section>
+
+@if (cal.ActiveDoctors.Count == 0)
+{
+    <div class="cb-empty-state">
+        <h2 class="cb-empty-title">No active doctors available</h2>
+        <p class="cb-empty-copy">Activate or add at least one doctor to view clinic schedules and book time slots from the calendar.</p>
+        <div class="form-actions justify-content-md-center">
+            <a asp-page="/Doctors/Index" class="btn btn-primary">Manage Doctors</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="cb-cal-legend" aria-label="Calendar key">
+        @if (cal.CanBookFromSlots)
+        {
+            <span class="cb-cal-legend-item">
+                <span class="cb-cal-legend-swatch cb-cal-legend-open" aria-hidden="true">+</span>
+                <span>Open slot (click to book)</span>
+            </span>
+        }
+        <span class="cb-cal-legend-item">
+            <span class="cb-cal-legend-swatch cb-cal-legend-break" aria-hidden="true"></span>
+            <span>Break</span>
+        </span>
+        <span class="cb-cal-legend-item">
+            <span class="cb-cal-legend-swatch cb-cal-legend-leave" aria-hidden="true"></span>
+            <span>Leave</span>
+        </span>
+        <span class="cb-cal-legend-item">
+            <span class="cb-cal-legend-swatch cb-cal-legend-holiday" aria-hidden="true"></span>
+            <span>Holiday</span>
+        </span>
+        <span class="cb-cal-legend-item">
+            <span class="cb-cal-legend-swatch cb-cal-legend-nonworking" aria-hidden="true"></span>
+            <span>Non-working hours</span>
+        </span>
+    </div>
+
+    <!-- Desktop & Tablet Time Grid (>= 768px) -->
+    <div class="cb-cal-desktop">
+        <div class="cb-cal-surface">
+            <div class="cb-cal-scroll">
+                <div class="cb-cal-grid @(isWeek ? "cb-cal-grid-week" : "cb-cal-grid-day")">
+                    <div class="cb-cal-time-track">
+                        <div class="cb-cal-corner">
+                            <span class="cb-cal-corner-label">Time</span>
+                        </div>
+                        <div class="cb-cal-time-col" aria-hidden="true">
+                            @foreach (var label in cal.TimeLabels)
+                            {
+                                <div class="cb-cal-time-label @(label.IsHour ? "is-hour" : "is-half") cb-cal-r-@label.StartRow cb-cal-s-2">
+                                    @label.Time.ToString("HH:mm")
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    @foreach (var col in cal.Columns)
+                    {
+                        var visitCount = col.Appointments.Count;
+                        <div class="cb-cal-column">
+                            <div class="cb-cal-col-head @(col.IsToday ? "is-today" : "") @(col.IsClosedDay ? "is-closed" : "")">
+                                <div class="cb-cal-col-title-row">
+                                    <span class="cb-cal-col-title">@col.HeaderTitle</span>
+                                    @if (col.IsToday && isWeek)
+                                    {
+                                        <span class="cb-cal-today-pill">Today</span>
+                                    }
+                                </div>
+                                @if (!string.IsNullOrEmpty(col.HeaderSubtitle))
+                                {
+                                    <div class="cb-cal-col-sub">@col.HeaderSubtitle</div>
+                                }
+                                <div class="cb-cal-col-meta">
+                                    @(visitCount == 1 ? "1 visit" : $"{visitCount} visits")
+                                </div>
+                            </div>
+
+                            <div class="cb-cal-col-body @(col.IsToday ? "is-today" : "") @(col.IsClosedDay ? "is-closed" : "")"
+                                 aria-label="@col.DoctorName, @col.Date.ToString("dddd, MMM d")">
+                                @foreach (var slot in col.EmptySlots)
+                                {
+                                    var timeParam = slot.StartTime.ToString("HH:mm");
+                                    var dateParam = slot.Date.ToString("yyyy-MM-dd");
+                                    if (slot.IsBookable && cal.CanBookFromSlots)
+                                    {
+                                        <a asp-page="/Appointments/Create"
+                                           asp-route-doctorId="@slot.DoctorId"
+                                           asp-route-date="@dateParam"
+                                           asp-route-time="@timeParam"
+                                           class="cb-cal-slot cb-cal-r-@slot.StartRow cb-cal-s-@slot.RowSpan"
+                                           aria-label="Book @col.DoctorName on @dateParam at @timeParam">
+                                            <span class="cb-cal-slot-hint" aria-hidden="true">+ @timeParam</span>
+                                        </a>
+                                    }
+                                    else if (!slot.IsBookable)
+                                    {
+                                        <div class="cb-cal-slot cb-cal-slot-past cb-cal-r-@slot.StartRow cb-cal-s-@slot.RowSpan" aria-hidden="true"></div>
+                                    }
+                                }
+
+                                @foreach (var block in col.UnavailableBlocks)
+                                {
+                                    var slug = BlockSlug(block.Kind);
+                                    var blockAria = string.IsNullOrEmpty(block.Detail)
+                                        ? $"{block.Label}, {block.StartTime:HH:mm} to {block.EndTime:HH:mm}"
+                                        : $"{block.Label}: {block.Detail}, {block.StartTime:HH:mm} to {block.EndTime:HH:mm}";
+                                    <div class="cb-cal-unavail cb-cal-unavail-@slug cb-cal-r-@block.StartRow cb-cal-s-@block.RowSpan"
+                                         role="note"
+                                         aria-label="@blockAria">
+                                        <div class="cb-cal-unavail-head">
+                                            @switch (block.Kind)
+                                            {
+                                                case UnavailableBlockKind.Break:
+                                                    <svg class="cb-cal-unavail-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                        <circle cx="8" cy="8" r="6" />
+                                                        <path d="M8 5v3l2 1.5" />
+                                                    </svg>
+                                                    break;
+                                                case UnavailableBlockKind.Leave:
+                                                    <svg class="cb-cal-unavail-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                        <rect x="2.5" y="3.5" width="11" height="10" rx="1.5" />
+                                                        <path d="M5.5 2v2.5M10.5 2v2.5M2.5 6.5h11M6 10h4" />
+                                                    </svg>
+                                                    break;
+                                                case UnavailableBlockKind.Holiday:
+                                                    <svg class="cb-cal-unavail-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                        <rect x="2.5" y="3.5" width="11" height="10" rx="1.5" />
+                                                        <path d="M5.5 2v2.5M10.5 2v2.5M2.5 6.5h11M6.2 8.7l3.6 3.6M9.8 8.7l-3.6 3.6" />
+                                                    </svg>
+                                                    break;
+                                                default:
+                                                    <svg class="cb-cal-unavail-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                        <circle cx="8" cy="8" r="6" />
+                                                        <path d="m4.2 4.2 7.6 7.6" />
+                                                    </svg>
+                                                    break;
+                                            }
+                                            <span class="cb-cal-unavail-label">@block.Label</span>
+                                        </div>
+                                        @if (!string.IsNullOrEmpty(block.Detail) && block.RowSpan >= 2)
+                                        {
+                                            <div class="cb-cal-unavail-detail">@block.Detail</div>
+                                        }
+                                    </div>
+                                }
+
+                                @foreach (var appt in col.Appointments)
+                                {
+                                    var slug = StatusSlug(appt.Status);
+                                    var timeRange = $"{appt.StartTime:HH:mm}–{appt.EndTime:HH:mm}";
+                                    <a asp-page="/Appointments/Details"
+                                       asp-route-id="@appt.Id"
+                                       class="cb-cal-appt cb-cal-appt-@slug @(appt.IsCompact ? "cb-cal-appt-compact" : "") cb-cal-r-@appt.StartRow cb-cal-s-@appt.RowSpan"
+                                       aria-label="@appt.PatientName, @appt.ServiceName, @timeRange, @appt.Status.ToDisplayName()">
+                                        @if (appt.IsCompact)
+                                        {
+                                            <div class="cb-cal-appt-inline">
+                                                <span class="cb-cal-appt-patient">@appt.PatientName</span>
+                                                <span class="cb-cal-appt-service">@appt.ServiceName</span>
+                                                <span class="cb-cal-appt-badge-wrap">
+                                                    <partial name="_AppointmentStatusBadge" model="appt.Status" />
+                                                </span>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="cb-cal-appt-top">
+                                                <span class="cb-cal-appt-time">@timeRange</span>
+                                                <span class="cb-cal-appt-badge-wrap">
+                                                    <partial name="_AppointmentStatusBadge" model="appt.Status" />
+                                                </span>
+                                            </div>
+                                            <div class="cb-cal-appt-patient">@appt.PatientName</div>
+                                            <div class="cb-cal-appt-service">@appt.ServiceName</div>
+                                        }
+                                    </a>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mobile Agenda List (< 768px, one doctor at a time) -->
+    <div class="cb-cal-mobile">
+        @{
+            IReadOnlyList<CalendarColumn> mobileColumns = isWeek
+                ? cal.Columns
+                : (cal.MobileDayColumn is not null ? [cal.MobileDayColumn] : []);
+        }
+
+        @foreach (var col in mobileColumns)
+        {
+            var visitCount = col.Appointments.Count;
+            <section class="cb-agenda-day" aria-label="@col.DoctorName, @col.Date.ToString("dddd, MMMM d")">
+                <div class="cb-agenda-day-head">
+                    <div>
+                        <h2 class="cb-agenda-day-title">
+                            @(isWeek ? col.Date.ToString("ddd, MMM d") : col.DoctorName)
+                            @if (col.IsToday)
+                            {
+                                <span class="cb-cal-today-pill">Today</span>
+                            }
+                        </h2>
+                        <div class="cb-agenda-day-sub">
+                            @(isWeek ? col.DoctorName : col.DoctorSpecialization)
+                        </div>
+                    </div>
+                    <span class="cb-section-count">
+                        @(visitCount == 1 ? "1 visit" : $"{visitCount} visits")
+                    </span>
+                </div>
+
+                @if (col.AgendaItems.Count == 0)
+                {
+                    <div class="cb-empty-inline">
+                        No appointments or bookable slots remaining for this day.
+                    </div>
+                }
+                else
+                {
+                    <ul class="cb-agenda-list">
+                        @foreach (var item in col.AgendaItems)
+                        {
+                            var itemRange = $"{item.StartTime:HH:mm} – {item.EndTime:HH:mm}";
+                            if (item.Kind == CalendarAgendaItemKind.Appointment && item.Appointment is { } appt)
+                            {
+                                var slug = StatusSlug(appt.Status);
+                                <li>
+                                    <a asp-page="/Appointments/Details"
+                                       asp-route-id="@appt.Id"
+                                       class="cb-agenda-card cb-agenda-appt cb-agenda-appt-@slug">
+                                        <div class="cb-agenda-card-top">
+                                            <span class="cb-agenda-time">@itemRange</span>
+                                            <partial name="_AppointmentStatusBadge" model="appt.Status" />
+                                        </div>
+                                        <div class="cb-agenda-patient">@appt.PatientName</div>
+                                        <div class="cb-agenda-service">@appt.ServiceName</div>
+                                    </a>
+                                </li>
+                            }
+                            else if (item.Kind == CalendarAgendaItemKind.Unavailable && item.Unavailable is { } block)
+                            {
+                                var slug = BlockSlug(block.Kind);
+                                <li>
+                                    <div class="cb-agenda-card cb-agenda-unavail cb-agenda-unavail-@slug" role="note">
+                                        <div class="cb-agenda-card-top">
+                                            <span class="cb-agenda-time">@itemRange</span>
+                                            <span class="cb-agenda-unavail-tag">@block.Label</span>
+                                        </div>
+                                        @if (!string.IsNullOrEmpty(block.Detail))
+                                        {
+                                            <div class="cb-agenda-detail">@block.Detail</div>
+                                        }
+                                    </div>
+                                </li>
+                            }
+                            else if (item.Kind == CalendarAgendaItemKind.OpenSlot && item.IsBookable && cal.CanBookFromSlots)
+                            {
+                                var startParam = item.StartTime.ToString("HH:mm");
+                                var dateParam = col.Date.ToString("yyyy-MM-dd");
+                                <li>
+                                    <a asp-page="/Appointments/Create"
+                                       asp-route-doctorId="@col.DoctorId"
+                                       asp-route-date="@dateParam"
+                                       asp-route-time="@startParam"
+                                       class="cb-agenda-card cb-agenda-open"
+                                       aria-label="Book @col.DoctorName on @dateParam at @startParam">
+                                        <div class="cb-agenda-open-left">
+                                            <span class="cb-agenda-time">@itemRange</span>
+                                            <span class="cb-agenda-open-label">Open slot</span>
+                                        </div>
+                                        <span class="cb-agenda-open-cta">
+                                            <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M12 5v14" />
+                                                <path d="M5 12h14" />
+                                            </svg>
+                                            Book @startParam
+                                        </span>
+                                    </a>
+                                </li>
+                            }
+                        }
+                    </ul>
+                }
+            </section>
+        }
+    </div>
+}
+
+@section Scripts {
+    <script>
+        (function () {
+            var form = document.getElementById("calendarFilterForm");
+            if (!form) return;
+
+            var dateInput = document.getElementById("calendarDateInput");
+            var doctorSelect = document.getElementById("calendarDoctorSelect");
+            var cancelledCheck = document.getElementById("calendarIncludeCancelled");
+
+            function submitFilters() {
+                if (typeof form.requestSubmit === "function") {
+                    form.requestSubmit();
+                } else {
+                    form.submit();
+                }
+            }
+
+            if (dateInput) dateInput.addEventListener("change", submitFilters);
+            if (doctorSelect) doctorSelect.addEventListener("change", submitFilters);
+            if (cancelledCheck) cancelledCheck.addEventListener("change", submitFilters);
+        })();
+    </script>
+}

@@ -1,0 +1,98 @@
+@page
+@model ClinicBooking.Pages.DoctorAccounts.CreateModel
+@{
+    ViewData["Title"] = "Add Doctor Account";
+}
+
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">Add Doctor Account</h1>
+        <p class="cb-page-subtitle">Create a login account with Doctor role access linked to an existing doctor record.</p>
+    </div>
+    <div class="page-actions">
+        <a asp-page="./Index" class="btn btn-outline-secondary">Back to Doctor Accounts</a>
+    </div>
+</div>
+
+@if (Model.UnlinkedDoctors.Count == 0)
+{
+    <div class="cb-empty-state">
+        <h2 class="cb-empty-title">All doctors already have accounts</h2>
+        <p class="cb-empty-copy">Every existing doctor record is already linked to a login account. Add a new doctor profile first if you need another account.</p>
+        <div class="form-actions justify-content-md-center">
+            <a asp-page="/Doctors/Create" class="btn btn-primary">Add Doctor</a>
+            <a asp-page="./Index" class="btn btn-outline-secondary">Back to Doctor Accounts</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="row">
+        <div class="col-lg-8 col-xl-6">
+            <div class="cb-form-card">
+                <form method="post">
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger mb-4" role="alert"></div>
+
+                    <div class="mb-3">
+                        <label asp-for="Input.DoctorId" class="form-label">Doctor</label>
+                        <select asp-for="Input.DoctorId" class="form-select">
+                            <option value="">-- Select Doctor --</option>
+                            @foreach (var doc in Model.UnlinkedDoctors)
+                            {
+                                <option value="@doc.Id" data-email="@doc.Email" selected="@(Model.Input.DoctorId == doc.Id)">
+                                    @doc.FullName — @doc.Specialization
+                                </option>
+                            }
+                        </select>
+                        <span asp-validation-for="Input.DoctorId" class="text-danger"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Input.Email" class="form-label">Login Email</label>
+                        <input asp-for="Input.Email" type="email" class="form-control" autocomplete="off" />
+                        <span asp-validation-for="Input.Email" class="text-danger"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Input.Password" class="form-label">Password</label>
+                        <input asp-for="Input.Password" class="form-control" autocomplete="new-password" />
+                        <span asp-validation-for="Input.Password" class="text-danger"></span>
+                        <div class="form-text">Minimum 6 characters with uppercase, lowercase, number, and symbol.</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Input.ConfirmPassword" class="form-label">Confirm Password</label>
+                        <input asp-for="Input.ConfirmPassword" class="form-control" autocomplete="new-password" />
+                        <span asp-validation-for="Input.ConfirmPassword" class="text-danger"></span>
+                    </div>
+
+                    <div class="cb-form-actions">
+                        <button type="submit" class="btn btn-primary">Create Doctor Account</button>
+                        <a asp-page="./Index" class="btn btn-outline-secondary">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            var doctorSelect = document.getElementById("Input_DoctorId");
+            var emailInput = document.getElementById("Input_Email");
+            if (!doctorSelect || !emailInput) return;
+
+            var lastAutoEmail = emailInput.value || "";
+            doctorSelect.addEventListener("change", function () {
+                var opt = doctorSelect.options[doctorSelect.selectedIndex];
+                var docEmail = opt ? (opt.getAttribute("data-email") || "") : "";
+                if (docEmail && (!emailInput.value || emailInput.value === lastAutoEmail)) {
+                    emailInput.value = docEmail;
+                    lastAutoEmail = docEmail;
+                }
+            });
+        })();
+    </script>
+}

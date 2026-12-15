@@ -1,0 +1,511 @@
+@page
+@using System.Globalization
+@using ClinicBooking.Models
+@using ClinicBooking.Services
+@model ClinicBooking.Pages.Reports.IndexModel
+@{
+    ViewData["Title"] = "Clinic Reports";
+    var r = Model.Report;
+    var fromParam = r.StartDate.ToString("yyyy-MM-dd");
+    var toParam = r.EndDate.ToString("yyyy-MM-dd");
+    var today = Model.ClinicToday;
+
+    string StatusSvgClass(AppointmentStatus status) => status switch
+    {
+        AppointmentStatus.Pending => "cb-svg-bar-pending",
+        AppointmentStatus.Confirmed => "cb-svg-bar-confirmed",
+        AppointmentStatus.Arrived => "cb-svg-bar-arrived",
+        AppointmentStatus.InConsultation => "cb-svg-bar-inconsultation",
+        AppointmentStatus.Completed => "cb-svg-bar-completed",
+        AppointmentStatus.Cancelled => "cb-svg-bar-cancelled",
+        AppointmentStatus.NoShow => "cb-svg-bar-noshow",
+        _ => "cb-svg-bar-cancelled"
+    };
+
+    string Fmt(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+}
+
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">Clinic Reports</h1>
+        <p class="cb-page-subtitle">
+            @r.StartDate.ToString("MMM d, yyyy") – @r.EndDate.ToString("MMM d, yyyy") (@r.RangeDays @(r.RangeDays == 1 ? "day" : "days")) &middot; @r.TimeZoneId
+        </p>
+    </div>
+    <div class="page-actions">
+        <a asp-page-handler="ExportCsv"
+           asp-route-From="@fromParam"
+           asp-route-To="@toParam"
+           class="btn btn-primary">
+            <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            Export Summary CSV
+        </a>
+    </div>
+</div>
+
+<section class="cb-filter-card mb-4" aria-label="Report date range">
+    <form method="get" class="row g-3 align-items-end">
+        <div class="col-12 col-sm-6 col-md-3">
+            <label asp-for="From" class="form-label">From Date</label>
+            <input asp-for="From" asp-format="{0:yyyy-MM-dd}" type="date" class="form-control" />
+        </div>
+        <div class="col-12 col-sm-6 col-md-3">
+            <label asp-for="To" class="form-label">To Date</label>
+            <input asp-for="To" asp-format="{0:yyyy-MM-dd}" type="date" class="form-control" />
+        </div>
+        <div class="col-12 col-md-auto">
+            <button type="submit" class="btn btn-outline-primary w-100">Apply Range</button>
+        </div>
+        <div class="col-12 col-md-auto ms-md-auto">
+            <div class="cb-report-presets" role="group" aria-label="Quick date presets">
+                <a asp-page="./Index"
+                   asp-route-From="@today.AddDays(-6).ToString("yyyy-MM-dd")"
+                   asp-route-To="@today.ToString("yyyy-MM-dd")"
+                   class="btn btn-sm btn-outline-secondary">Last 7d</a>
+                <a asp-page="./Index"
+                   asp-route-From="@today.AddDays(-29).ToString("yyyy-MM-dd")"
+                   asp-route-To="@today.ToString("yyyy-MM-dd")"
+                   class="btn btn-sm btn-outline-secondary">Last 30d</a>
+                <a asp-page="./Index"
+                   asp-route-From="@today.AddDays(-89).ToString("yyyy-MM-dd")"
+                   asp-route-To="@today.ToString("yyyy-MM-dd")"
+                   class="btn btn-sm btn-outline-secondary">Last 90d</a>
+            </div>
+        </div>
+    </form>
+</section>
+
+<!-- Summary KPI Cards -->
+<section class="mb-4" aria-label="Summary metrics">
+    <div class="row g-3">
+        <div class="col-6 col-lg-3">
+            <div class="cb-stat-card">
+                <div class="cb-stat-label">Total Appointments</div>
+                <div class="cb-stat-value">@r.TotalAppointments</div>
+                <div class="cb-queue-stat-sub">@r.RangeDays @(r.RangeDays == 1 ? "day" : "days") selected</div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="cb-stat-card">
+                <div class="cb-stat-label">Completion Rate</div>
+                <div class="cb-stat-value">@r.CompletionRatePercent.ToString("0.0")%</div>
+                <div class="cb-queue-stat-sub">@r.CompletedCount completed</div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="cb-stat-card">
+                <div class="cb-stat-label">Cancellation Rate</div>
+                <div class="cb-stat-value">@r.CancellationRatePercent.ToString("0.0")%</div>
+                <div class="cb-queue-stat-sub">@r.CancelledCount cancelled</div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="cb-stat-card">
+                <div class="cb-stat-label">No-Show Rate</div>
+                <div class="cb-stat-value">@r.NoShowRatePercent.ToString("0.0")%</div>
+                <div class="cb-queue-stat-sub">@r.NoShowCount no-show</div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Check-in Waiting Time Summary -->
+<section class="mb-4" aria-label="Waiting time metrics">
+    <div class="row g-3">
+        <div class="col-12 col-sm-6">
+            <div class="cb-stat-card">
+                <div class="cb-stat-label">Average Waiting Time</div>
+                <div class="cb-stat-value">
+                    @(r.AverageWaitMinutes.HasValue ? $"{r.AverageWaitMinutes.Value:0.0} min" : "—")
+                </div>
+                <div class="cb-queue-stat-sub">
+                    @(r.CheckInSampleCount > 0
+                        ? $"Based on {r.CheckInSampleCount} checked-in {(r.CheckInSampleCount == 1 ? "visit" : "visits")}"
+                        : "No check-in waiting data in this date range")
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-6">
+            <div class="cb-stat-card">
+                <div class="cb-stat-label">Longest Waiting Time</div>
+                <div class="cb-stat-value">
+                    @(r.LongestWaitMinutes.HasValue ? QueueService.FormatWaitDuration(r.LongestWaitMinutes.Value) : "—")
+                </div>
+                <div class="cb-queue-stat-sub">
+                    @(r.CheckInSampleCount > 0
+                        ? "From arrival to consultation start"
+                        : "Check in patients on the Queue board to record wait times")
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Chart 1: Appointments per Day or Week -->
+<section class="cb-report-card mb-4" aria-labelledby="volume-chart-heading">
+    <div class="cb-report-card-head">
+        <div>
+            <h2 id="volume-chart-heading" class="cb-section-title">
+                Appointments per @(r.IsWeeklyBuckets ? "Week" : "Day")
+            </h2>
+            <p class="cb-page-subtitle">
+                @(r.TotalAppointments > 0
+                    ? $"Peak {(r.IsWeeklyBuckets ? "week" : "day")}: {r.MaxPeriodCount} {(r.MaxPeriodCount == 1 ? "appointment" : "appointments")}."
+                    : "No appointments recorded during this period.")
+            </p>
+        </div>
+    </div>
+
+    @if (r.TotalAppointments == 0)
+    {
+        <div class="cb-empty-inline">No appointments were booked in the selected date range.</div>
+    }
+    else
+    {
+        const double svgWidth = 720;
+        const double svgHeight = 220;
+        const double padLeft = 38;
+        const double padRight = 14;
+        const double padTop = 16;
+        const double padBottom = 38;
+        var plotWidth = svgWidth - padLeft - padRight;
+        var plotHeight = svgHeight - padTop - padBottom;
+        var bucketCount = Math.Max(1, r.VolumeSeries.Count);
+        var slotWidth = plotWidth / bucketCount;
+        var barWidth = Math.Max(4, Math.Min(28, slotWidth * 0.68));
+        var maxY = Math.Max(1, r.MaxPeriodCount);
+        var tickSteps = Math.Min(4, maxY);
+        var labelStep = bucketCount <= 10 ? 1 : bucketCount <= 20 ? 2 : 5;
+
+        <div class="cb-svg-chart-wrap">
+            <svg class="cb-svg-chart"
+                 viewBox="0 0 @Fmt(svgWidth) @Fmt(svgHeight)"
+                 role="img"
+                 aria-label="Bar chart of appointments per @(r.IsWeeklyBuckets ? "week" : "day") from @fromParam to @toParam">
+                @for (var step = 0; step <= tickSteps; step++)
+                {
+                    var yVal = maxY * step / (double)tickSteps;
+                    var yPos = padTop + plotHeight - (plotHeight * step / (double)tickSteps);
+                    <g>
+                        <line x1="@Fmt(padLeft)" y1="@Fmt(yPos)" x2="@Fmt(svgWidth - padRight)" y2="@Fmt(yPos)" class="cb-svg-gridline" />
+                        <text x="@Fmt(padLeft - 6)" y="@Fmt(yPos + 4)" text-anchor="end" class="cb-svg-axis-label">@Math.Round(yVal)</text>
+                    </g>
+                }
+
+                @for (var i = 0; i < r.VolumeSeries.Count; i++)
+                {
+                    var item = r.VolumeSeries[i];
+                    var barHeight = item.TotalCount > 0 ? Math.Max(3, (item.TotalCount / (double)maxY) * plotHeight) : 0;
+                    var xPos = padLeft + (i * slotWidth) + ((slotWidth - barWidth) / 2.0);
+                    var yPos = padTop + plotHeight - barHeight;
+                    var centerX = padLeft + (i * slotWidth) + (slotWidth / 2.0);
+                    var showLabel = i % labelStep == 0 || i == r.VolumeSeries.Count - 1;
+                    <g>
+                        @if (barHeight > 0)
+                        {
+                            <rect x="@Fmt(xPos)" y="@Fmt(yPos)" width="@Fmt(barWidth)" height="@Fmt(barHeight)" rx="3" class="cb-svg-bar">
+                                <title>@item.Label: @item.TotalCount total (@item.CompletedCount completed, @item.CancelledCount cancelled, @item.NoShowCount no-show)</title>
+                            </rect>
+                        }
+                        @if (showLabel)
+                        {
+                            <g><text x="@Fmt(centerX)" y="@Fmt(svgHeight - 12)" text-anchor="middle" class="cb-svg-axis-label">@item.Label</text></g>
+                        }
+                    </g>
+                }
+            </svg>
+        </div>
+
+        <details class="cb-report-table-toggle mt-3">
+            <summary>View data table (@r.VolumeSeries.Count @(r.IsWeeklyBuckets ? "weeks" : "days"))</summary>
+            <div class="table-responsive mt-3">
+                <table class="table cb-table-clean align-middle responsive-cards">
+                    <thead>
+                        <tr>
+                            <th>@(r.IsWeeklyBuckets ? "Week Starting" : "Date")</th>
+                            <th class="text-end">Total</th>
+                            <th class="text-end">Completed</th>
+                            <th class="text-end">Cancelled</th>
+                            <th class="text-end">No-Show</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in r.VolumeSeries.Where(v => v.TotalCount > 0))
+                        {
+                            <tr>
+                                <td data-label="Period" class="text-lg-nowrap">
+                                    @(r.IsWeeklyBuckets ? $"{row.StartDate:yyyy-MM-dd} to {row.EndDate:yyyy-MM-dd}" : row.StartDate.ToString("yyyy-MM-dd"))
+                                </td>
+                                <td data-label="Total" class="text-end fw-semibold">@row.TotalCount</td>
+                                <td data-label="Completed" class="text-end">@row.CompletedCount</td>
+                                <td data-label="Cancelled" class="text-end">@row.CancelledCount</td>
+                                <td data-label="No-Show" class="text-end">@row.NoShowCount</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </details>
+    }
+</section>
+
+<div class="row g-4 mb-4">
+    <!-- Chart 2: Status Breakdown -->
+    <div class="col-lg-6">
+        <section class="cb-report-card h-100" aria-labelledby="status-chart-heading">
+            <div class="cb-report-card-head">
+                <div>
+                    <h2 id="status-chart-heading" class="cb-section-title">Status Breakdown</h2>
+                    <p class="cb-page-subtitle">Distribution across all appointment statuses.</p>
+                </div>
+            </div>
+
+            @if (r.TotalAppointments == 0)
+            {
+                <div class="cb-empty-inline">No appointment statuses to break down in this range.</div>
+            }
+            else
+            {
+                const double sSvgW = 520;
+                const double rowH = 34;
+                var sSvgH = (r.StatusBreakdown.Count * rowH) + 12;
+                const double labelColW = 128;
+                const double barMaxW = 280;
+                const double valueColX = labelColW + barMaxW + 10;
+
+                <div class="cb-svg-chart-wrap">
+                    <svg class="cb-svg-chart"
+                         viewBox="0 0 @Fmt(sSvgW) @Fmt(sSvgH)"
+                         role="img"
+                         aria-label="Horizontal bar chart of appointment status counts and shares">
+                        @for (var i = 0; i < r.StatusBreakdown.Count; i++)
+                        {
+                            var row = r.StatusBreakdown[i];
+                            var yTop = 6 + (i * rowH);
+                            var trackY = yTop + 6;
+                            var barW = row.Count > 0 ? Math.Max(4, (double)row.Percent / 100.0 * barMaxW) : 0;
+                            <g>
+                                <text x="@Fmt(labelColW - 10)" y="@Fmt(trackY + 13)" text-anchor="end" class="cb-svg-row-label">@row.Label</text>
+                                <rect x="@Fmt(labelColW)" y="@Fmt(trackY)" width="@Fmt(barMaxW)" height="18" rx="4" class="cb-svg-track" />
+                                @if (barW > 0)
+                                {
+                                    <rect x="@Fmt(labelColW)" y="@Fmt(trackY)" width="@Fmt(barW)" height="18" rx="4" class="@StatusSvgClass(row.Status)">
+                                        <title>@row.Label: @row.Count (@row.Percent.ToString("0.0")%)</title>
+                                    </rect>
+                                }
+                                <text x="@Fmt(valueColX)" y="@Fmt(trackY + 13)" class="cb-svg-value-label">@row.Count (@row.Percent.ToString("0.0")%)</text>
+                            </g>
+                        }
+                    </svg>
+                </div>
+
+                <details class="cb-report-table-toggle mt-3">
+                    <summary>View status breakdown table</summary>
+                    <div class="table-responsive mt-3">
+                        <table class="table cb-table-clean align-middle responsive-cards">
+                            <thead>
+                                <tr>
+                                    <th>Status</th>
+                                    <th class="text-end">Count</th>
+                                    <th class="text-end">Share</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in r.StatusBreakdown)
+                                {
+                                    <tr>
+                                        <td data-label="Status">
+                                            <partial name="_AppointmentStatusBadge" model="row.Status" />
+                                        </td>
+                                        <td data-label="Count" class="text-end fw-semibold">@row.Count</td>
+                                        <td data-label="Share" class="text-end">@row.Percent.ToString("0.0")%</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </details>
+            }
+        </section>
+    </div>
+
+    <!-- Chart 4: Doctor Utilization -->
+    <div class="col-lg-6">
+        <section class="cb-report-card h-100" aria-labelledby="utilization-chart-heading">
+            <div class="cb-report-card-head">
+                <div>
+                    <h2 id="utilization-chart-heading" class="cb-section-title">Doctor Utilization</h2>
+                    <p class="cb-page-subtitle">Booked non-cancelled minutes divided by scheduled working minutes.</p>
+                </div>
+            </div>
+
+            @if (r.DoctorUtilization.Count == 0)
+            {
+                <div class="cb-empty-inline">No doctors found for this reporting period.</div>
+            }
+            else
+            {
+                const double uSvgW = 520;
+                const double uRowH = 44;
+                var uSvgH = (r.DoctorUtilization.Count * uRowH) + 12;
+                const double uLabelW = 148;
+                const double uBarMaxW = 260;
+                const double uValX = uLabelW + uBarMaxW + 10;
+
+                <div class="cb-svg-chart-wrap">
+                    <svg class="cb-svg-chart"
+                         viewBox="0 0 @Fmt(uSvgW) @Fmt(uSvgH)"
+                         role="img"
+                         aria-label="Horizontal bar chart of doctor utilization percentages">
+                        @for (var i = 0; i < r.DoctorUtilization.Count; i++)
+                        {
+                            var doc = r.DoctorUtilization[i];
+                            var yTop = 6 + (i * uRowH);
+                            var clampedPct = Math.Min(100.0, (double)doc.UtilizationPercent);
+                            var barW = clampedPct > 0 ? Math.Max(4, clampedPct / 100.0 * uBarMaxW) : 0;
+                            <g>
+                                <text x="@Fmt(uLabelW - 10)" y="@Fmt(yTop + 16)" text-anchor="end" class="cb-svg-row-label">@doc.DoctorName</text>
+                                <text x="@Fmt(uLabelW - 10)" y="@Fmt(yTop + 31)" text-anchor="end" class="cb-svg-axis-label">@doc.BookedMinutes / @doc.ScheduledMinutes min</text>
+                                <rect x="@Fmt(uLabelW)" y="@Fmt(yTop + 10)" width="@Fmt(uBarMaxW)" height="18" rx="4" class="cb-svg-track" />
+                                @if (barW > 0)
+                                {
+                                    <rect x="@Fmt(uLabelW)" y="@Fmt(yTop + 10)" width="@Fmt(barW)" height="18" rx="4" class="cb-svg-bar">
+                                        <title>@doc.DoctorName: @doc.UtilizationPercent.ToString("0.0")% (@doc.BookedMinutes booked min / @doc.ScheduledMinutes scheduled min)</title>
+                                    </rect>
+                                }
+                                <text x="@Fmt(uValX)" y="@Fmt(yTop + 23)" class="cb-svg-value-label">@doc.UtilizationPercent.ToString("0.0")%</text>
+                            </g>
+                        }
+                    </svg>
+                </div>
+
+                <details class="cb-report-table-toggle mt-3">
+                    <summary>View doctor utilization table</summary>
+                    <div class="table-responsive mt-3">
+                        <table class="table cb-table-clean align-middle responsive-cards">
+                            <thead>
+                                <tr>
+                                    <th>Doctor</th>
+                                    <th class="text-end">Visits</th>
+                                    <th class="text-end">Booked</th>
+                                    <th class="text-end">Scheduled</th>
+                                    <th class="text-end">Utilization</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var doc in r.DoctorUtilization)
+                                {
+                                    <tr>
+                                        <td data-label="Doctor">
+                                            <div class="cb-cell-stack">
+                                                <div class="fw-semibold">@doc.DoctorName</div>
+                                                <div class="text-muted small">@doc.Specialization</div>
+                                            </div>
+                                        </td>
+                                        <td data-label="Visits" class="text-end">@doc.AppointmentCount</td>
+                                        <td data-label="Booked" class="text-end">@doc.BookedMinutes min</td>
+                                        <td data-label="Scheduled" class="text-end">@doc.ScheduledMinutes min</td>
+                                        <td data-label="Utilization" class="text-end fw-semibold">@doc.UtilizationPercent.ToString("0.0")%</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </details>
+            }
+        </section>
+    </div>
+</div>
+
+<!-- Chart 3: Busiest Weekday & Hour Heatmap -->
+<section class="cb-report-card" aria-labelledby="heatmap-heading">
+    <div class="cb-report-card-head">
+        <div>
+            <h2 id="heatmap-heading" class="cb-section-title">Busiest Weekday &amp; Hour Heatmap</h2>
+            <p class="cb-page-subtitle">
+                @if (!string.IsNullOrEmpty(r.BusiestSlotSummary))
+                {
+                    <span>Busiest slot: <strong>@r.BusiestSlotSummary</strong> (non-cancelled appointments).</span>
+                }
+                else
+                {
+                    <span>No non-cancelled appointments in this date range.</span>
+                }
+            </p>
+        </div>
+        <div class="cb-heat-legend" aria-label="Heatmap intensity key">
+            <span>Low</span>
+            <span class="cb-heat-swatch cb-heat-0" aria-hidden="true">0</span>
+            <span class="cb-heat-swatch cb-heat-1" aria-hidden="true">1</span>
+            <span class="cb-heat-swatch cb-heat-2" aria-hidden="true">2</span>
+            <span class="cb-heat-swatch cb-heat-3" aria-hidden="true">3</span>
+            <span class="cb-heat-swatch cb-heat-4" aria-hidden="true">4</span>
+            <span>High</span>
+        </div>
+    </div>
+
+    @if (r.MaxHeatmapCount == 0)
+    {
+        <div class="cb-empty-inline">No non-cancelled visits occurred during clinic hours in this period.</div>
+    }
+    else
+    {
+        <div class="cb-heatmap-scroll">
+            <div class="cb-heatmap-grid" role="grid" aria-label="Appointments by weekday and hour">
+                <div class="cb-heatmap-corner" role="columnheader">Day</div>
+                @foreach (var hour in r.HeatmapHours)
+                {
+                    <div class="cb-heatmap-col-head" role="columnheader">@($"{hour:D2}:00")</div>
+                }
+
+                @foreach (var row in r.HeatmapRows)
+                {
+                    <div class="cb-heatmap-row-head" role="rowheader">@row.DayLabel</div>
+                    @foreach (var cell in row.Cells)
+                    {
+                        <div class="cb-heatmap-cell cb-heat-@cell.IntensityLevel"
+                             role="gridcell"
+                             aria-label="@row.DayOfWeek at @($"{cell.Hour:D2}:00"): @cell.Count @(cell.Count == 1 ? "appointment" : "appointments")">
+                            @cell.Count
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+
+        <details class="cb-report-table-toggle mt-3">
+            <summary>View weekday &amp; hour data table</summary>
+            <div class="table-responsive mt-3">
+                <table class="table cb-table-clean align-middle">
+                    <thead>
+                        <tr>
+                            <th>Weekday</th>
+                            @foreach (var hour in r.HeatmapHours)
+                            {
+                                <th class="text-end">@($"{hour:D2}:00")</th>
+                            }
+                            <th class="text-end">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in r.HeatmapRows)
+                        {
+                            <tr>
+                                <td class="fw-semibold">@row.DayOfWeek</td>
+                                @foreach (var cell in row.Cells)
+                                {
+                                    <td class="text-end">@cell.Count</td>
+                                }
+                                <td class="text-end fw-semibold">@row.RowTotal</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </details>
+    }
+</section>

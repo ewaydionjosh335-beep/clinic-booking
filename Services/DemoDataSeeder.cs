@@ -10,12 +10,17 @@ public record DemoResetResult(
     int SchedulesSeeded,
     int LeavesSeeded,
     int HolidaysSeeded,
-    int AppointmentsSeeded);
+    int AppointmentsSeeded,
+    int DependentsSeeded = 0,
+    int WaitlistEntriesSeeded = 0);
 
 public static class DemoDataSeeder
 {
     public const string DemoPatientEmail = "liam.carter@example.com";
+    public const string DemoDoctorEmail = "clara.reyes@clinic.example";
     private const string SeedMarkerReason = "Annual physical checkup";
+    private const string DemoDependentFirstName = "Leo";
+    private const string DemoDependentLastName = "Carter";
 
     public static async Task SeedAsync(IServiceProvider services)
     {
@@ -27,9 +32,12 @@ public static class DemoDataSeeder
         var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DemoDataSeeder");
 
         await SeedDemoPatientAccountAsync(db, userManager, config, logger);
+        await SeedDemoDoctorAccountAsync(db, userManager, config, logger);
+        await SeedDemoDependentAsync(db, clock);
         await SeedDemoServicesAsync(db);
         await SeedDemoSchedulesLeavesAndHolidaysAsync(db, clock);
         await SeedDemoAppointmentsAsync(db, clock);
+        await SeedDemoWaitlistAsync(db, clock);
     }
 
     public static async Task<DemoResetResult> ResetDemoDataAsync(
@@ -56,9 +64,10 @@ public static class DemoDataSeeder
             logger.LogInformation("Created pre-reset backup at {BackupPath}", backupPath);
         }
 
-        // Clear demo scheduling & appointment data while preserving Identity accounts, doctors, patients, and services.
+        // Clear demo scheduling, waitlist, and appointment data while preserving Identity accounts, doctors, patients, and services.
         await using (var tx = await db.Database.BeginTransactionAsync(cancellationToken))
         {
+            db.WaitlistEntries.RemoveRange(await db.WaitlistEntries.ToListAsync(cancellationToken));
             db.AppointmentStatusHistories.RemoveRange(await db.AppointmentStatusHistories.ToListAsync(cancellationToken));
             db.Appointments.RemoveRange(await db.Appointments.ToListAsync(cancellationToken));
             db.DoctorSchedules.RemoveRange(await db.DoctorSchedules.ToListAsync(cancellationToken));
@@ -92,7 +101,9 @@ public static class DemoDataSeeder
             await verifyDb.DoctorSchedules.CountAsync(cancellationToken),
             await verifyDb.DoctorLeaves.CountAsync(cancellationToken),
             await verifyDb.ClinicHolidays.CountAsync(cancellationToken),
-            await verifyDb.Appointments.CountAsync(cancellationToken));
+            await verifyDb.Appointments.CountAsync(cancellationToken),
+            await verifyDb.Patients.CountAsync(p => p.GuardianUserId != null, cancellationToken),
+            await verifyDb.WaitlistEntries.CountAsync(cancellationToken));
     }
 
     private static async Task SeedDemoPatientAccountAsync(
@@ -157,6 +168,140 @@ public static class DemoDataSeeder
             patient.UserId = user.Id;
             await db.SaveChangesAsync();
         }
+    }
+
+    private static async Task SeedDemoDoctorAccountAsync(
+        AppDbContext db,
+        UserManager<IdentityUser> userManager,
+        IConfiguration config,
+        ILogger logger)
+    {
+        var doctor = await db.Doctors.FirstOrDefaultAsync(
+            d => d.Email.ToLower() == DemoDoctorEmail);
+        if (doctor is null)
+        {
+            return;
+        }
+
+        var existingUser = await userManager.FindByEmailAsync(DemoDoctorEmail);
+        if (existingUser is not null)
+        {
+            if (!await userManager.IsInRoleAsync(existingUser, Roles.Doctor))
+            {
+                await userManager.AddToRoleAsync(existingUser, Roles.Doctor);
+            }
+
+            if (string.IsNullOrEmpty(doctor.UserId) &&
+                !await db.Doctors.AnyAsync(d => d.UserId == existingUser.Id))
+            {
+                doctor.UserId = existingUser.Id;
+                await db.SaveChangesAsync();
+            }
+
+            return;
+        }
+
+        var password = config["SeedUsers:DoctorPassword"];
+        if (string.IsNullOrWhiteSpace(password))
+        {
+            logger.LogWarning(
+                "Skipping demo Doctor account ({Email}): user-secret 'SeedUsers:DoctorPassword' is not set.",
+                DemoDoctorEmail);
+            return;
+        }
+
+        var user = new IdentityUser
+        {
+            UserName = DemoDoctorEmail,
+            Email = DemoDoctorEmail,
+            EmailConfirmed = true,
+            LockoutEnabled = true
+        };
+
+        var createResult = await userManager.CreateAsync(user, password);
+        if (!createResult.Succeeded)
+        {
+            var errors = string.Join("; ", createResult.Errors.Select(e => e.Description));
+            logger.LogWarning("Could not seed demo Doctor account ({Email}): {Errors}", DemoDoctorEmail, errors);
+            return;
+        }
+
+        await userManager.AddToRoleAsync(user, Roles.Doctor);
+        if (string.IsNullOrEmpty(doctor.UserId))
+        {
+            doctor.UserId = user.Id;
+            await db.SaveChangesAsync();
+        }
+    }
+
+    private static async Task SeedDemoDependentAsync(AppDbContext db, ClinicClock clock)
+    {
+        var guardianPatient = await db.Patients
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Email.ToLower() == DemoPatientEmail && p.UserId != null);
+        if (guardianPatient?.UserId is null)
+        {
+            return;
+        }
+
+        var exists = await db.Patients.AnyAsync(p =>
+            p.GuardianUserId == guardianPatient.UserId &&
+            p.FirstName == DemoDependentFirstName &&
+            p.LastName == DemoDependentLastName);
+        if (exists)
+        {
+            return;
+        }
+
+        db.Patients.Add(new Patient
+        {
+            FirstName = DemoDependentFirstName,
+            LastName = DemoDependentLastName,
+            Email = guardianPatient.Email,
+            Phone = guardianPatient.Phone,
+            DateOfBirth = new DateOnly(2018, 5, 10),
+            UserId = null,
+            GuardianUserId = guardianPatient.UserId,
+            Relationship = "Child",
+            CreatedAt = clock.UtcNow
+        });
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task SeedDemoWaitlistAsync(AppDbContext db, ClinicClock clock)
+    {
+        if (await db.WaitlistEntries.AnyAsync())
+        {
+            return;
+        }
+
+        var hasPatient1 = await db.Patients.AsNoTracking().AnyAsync(p => p.Id == 1);
+        var hasDoctor3 = await db.Doctors.AsNoTracking().AnyAsync(d => d.Id == 3 && d.IsActive);
+        var serviceId = await db.ClinicServices
+            .AsNoTracking()
+            .Where(s => s.Name == "General Consultation" && s.IsActive)
+            .Select(s => (int?)s.Id)
+            .FirstOrDefaultAsync();
+
+        if (!hasPatient1 || !hasDoctor3 || !serviceId.HasValue)
+        {
+            return;
+        }
+
+        var today = AdjustToClinicDay(clock.Today.ToDateTime(TimeOnly.MinValue), forward: true);
+        var preferredDate = DateOnly.FromDateTime(NextClinicDay(today, 2));
+
+        db.WaitlistEntries.Add(new WaitlistEntry
+        {
+            PatientId = 1,
+            DoctorId = 3,
+            ClinicServiceId = serviceId.Value,
+            PreferredDate = preferredDate,
+            Reason = "Dermatology follow-up if an earlier slot opens",
+            Status = WaitlistStatus.Active,
+            CreatedAtUtc = clock.UtcNow
+        });
+        await db.SaveChangesAsync();
     }
 
     private static async Task SeedDemoServicesAsync(AppDbContext db)
@@ -300,6 +445,7 @@ public static class DemoDataSeeder
         int? svcPhysical = services.FirstOrDefault(s => s.Name == "Physical Examination")?.Id;
 
         var today = AdjustToClinicDay(clock.Today.ToDateTime(TimeOnly.MinValue), forward: true);
+        var todayDate = DateOnly.FromDateTime(today);
         var nextDay1 = NextClinicDay(today, 1);
         var nextDay2 = NextClinicDay(today, 2);
         var prevDay1 = PrevClinicDay(today, 1);
@@ -307,23 +453,65 @@ public static class DemoDataSeeder
         var prevDay5 = PrevClinicDay(today, 5);
         var createdAt = clock.UtcNow;
 
+        var completedToday = BuildSeedAppointment(2, 2, svcGeneral, today.AddHours(10), 30, "Pediatric wellness follow-up", AppointmentStatus.Completed, createdAt,
+            ("Booked", null, AppointmentStatus.Confirmed, $"{IdentitySeeder.DemoStaffEmail} (Staff)", "Booked by clinic staff."),
+            ("Checked In", AppointmentStatus.Confirmed, AppointmentStatus.Arrived, $"{IdentitySeeder.DemoStaffEmail} (Staff)", "Checked in (Queue #1)."),
+            ("Consultation Started", AppointmentStatus.Arrived, AppointmentStatus.InConsultation, "Dr. Marcus Chen (Doctor)", "Consultation started (Queue #1)."),
+            ("Completed", AppointmentStatus.InConsultation, AppointmentStatus.Completed, "Dr. Marcus Chen (Doctor)", "Visit completed."));
+        completedToday.QueueDate = todayDate;
+        completedToday.QueueNumber = 1;
+        completedToday.ArrivedAtUtc = createdAt.AddMinutes(-55);
+        completedToday.ConsultationStartedAtUtc = createdAt.AddMinutes(-43); // 12 min wait
+
+        var completedPrev = BuildSeedAppointment(1, 1, svcGeneral, prevDay2.AddHours(10).AddMinutes(30), 30, "Routine lab results review", AppointmentStatus.Completed, createdAt,
+            ("Booked", null, AppointmentStatus.Confirmed, $"{IdentitySeeder.DemoStaffEmail} (Staff)", "Booked by clinic staff."),
+            ("Checked In", AppointmentStatus.Confirmed, AppointmentStatus.Arrived, $"{IdentitySeeder.DemoStaffEmail} (Staff)", "Checked in (Queue #1)."),
+            ("Consultation Started", AppointmentStatus.Arrived, AppointmentStatus.InConsultation, $"{DemoDoctorEmail} (Doctor)", "Consultation started (Queue #1)."),
+            ("Completed", AppointmentStatus.InConsultation, AppointmentStatus.Completed, $"{DemoDoctorEmail} (Doctor)", "Visit completed."));
+        completedPrev.QueueDate = DateOnly.FromDateTime(prevDay2);
+        completedPrev.QueueNumber = 1;
+        completedPrev.ArrivedAtUtc = createdAt.AddDays(-2).AddMinutes(-30);
+        completedPrev.ConsultationStartedAtUtc = createdAt.AddDays(-2).AddMinutes(-12); // 18 min wait
+
+        var doc1InConsult = BuildSeedAppointment(4, 1, svcGeneral, today.AddHours(9).AddMinutes(30), 30, "Follow-up blood pressure check", AppointmentStatus.InConsultation, createdAt,
+            ("Booked", null, AppointmentStatus.Confirmed, $"{IdentitySeeder.DemoStaffEmail} (Staff)", "Confirmed by clinic staff."),
+            ("Checked In", AppointmentStatus.Confirmed, AppointmentStatus.Arrived, $"{IdentitySeeder.DemoStaffEmail} (Staff)", "Checked in (Queue #1)."),
+            ("Consultation Started", AppointmentStatus.Arrived, AppointmentStatus.InConsultation, $"{DemoDoctorEmail} (Doctor)", "Consultation started (Queue #1)."));
+        doc1InConsult.QueueDate = todayDate;
+        doc1InConsult.QueueNumber = 1;
+        doc1InConsult.ArrivedAtUtc = createdAt.AddMinutes(-24);
+        doc1InConsult.ConsultationStartedAtUtc = createdAt.AddMinutes(-10); // 14 min wait
+
+        var doc1Arrived = BuildSeedAppointment(5, 1, svcFollowUp, today.AddHours(10), 15, "Prescription renewal review", AppointmentStatus.Arrived, createdAt,
+            ("Booked", null, AppointmentStatus.Confirmed, $"{IdentitySeeder.DemoStaffEmail} (Staff)", "Confirmed by clinic staff."),
+            ("Checked In", AppointmentStatus.Confirmed, AppointmentStatus.Arrived, $"{IdentitySeeder.DemoStaffEmail} (Staff)", "Checked in (Queue #2)."));
+        doc1Arrived.QueueDate = todayDate;
+        doc1Arrived.QueueNumber = 2;
+        doc1Arrived.ArrivedAtUtc = createdAt.AddMinutes(-11);
+
+        var doc2Arrived = BuildSeedAppointment(3, 2, svcGeneral, today.AddHours(10).AddMinutes(30), 30, "Child fever evaluation", AppointmentStatus.Arrived, createdAt,
+            ("Booked", null, AppointmentStatus.Confirmed, $"{IdentitySeeder.DemoStaffEmail} (Staff)", "Confirmed by clinic staff."),
+            ("Checked In", AppointmentStatus.Confirmed, AppointmentStatus.Arrived, $"{IdentitySeeder.DemoStaffEmail} (Staff)", "Checked in (Queue #2)."));
+        doc2Arrived.QueueDate = todayDate;
+        doc2Arrived.QueueNumber = 2;
+        doc2Arrived.ArrivedAtUtc = createdAt.AddMinutes(-7);
+
         var candidates = new List<Appointment>
         {
             BuildSeedAppointment(1, 1, svcGeneral, today.AddHours(9), 30, SeedMarkerReason, AppointmentStatus.Confirmed, createdAt,
                 ("Requested", null, AppointmentStatus.Pending, $"{DemoPatientEmail} (Patient)", "Booking request submitted."),
                 ("Confirmed", AppointmentStatus.Pending, AppointmentStatus.Confirmed, $"{IdentitySeeder.DemoStaffEmail} (Staff)", "Confirmed by clinic staff.")),
-            BuildSeedAppointment(2, 2, svcGeneral, today.AddHours(10), 30, "Pediatric wellness follow-up", AppointmentStatus.Completed, createdAt,
-                ("Booked", null, AppointmentStatus.Confirmed, $"{IdentitySeeder.DemoStaffEmail} (Staff)", "Booked by clinic staff."),
-                ("Completed", AppointmentStatus.Confirmed, AppointmentStatus.Completed, $"{IdentitySeeder.DemoStaffEmail} (Staff)", "Visit completed.")),
+            doc1InConsult,
+            doc1Arrived,
+            completedToday,
+            doc2Arrived,
             BuildSeedAppointment(3, 3, svcPhysical, today.AddHours(11), 45, "Dermatology rash consultation", AppointmentStatus.Pending, createdAt,
                 ("Requested", null, AppointmentStatus.Pending, "noah.kim@example.com (Patient)", "Awaiting clinic confirmation.")),
             BuildSeedAppointment(1, 3, svcGeneral, nextDay1.AddHours(10), 30, "Skin screening follow-up", AppointmentStatus.Pending, createdAt,
                 ("Requested", null, AppointmentStatus.Pending, $"{DemoPatientEmail} (Patient)", "Awaiting clinic confirmation.")),
             BuildSeedAppointment(4, 1, svcGeneral, nextDay2.AddHours(10).AddMinutes(30), 30, "Blood pressure review", AppointmentStatus.Confirmed, createdAt,
                 ("Booked", null, AppointmentStatus.Confirmed, $"{IdentitySeeder.DemoStaffEmail} (Staff)", "Confirmed by clinic staff.")),
-            BuildSeedAppointment(1, 1, svcGeneral, prevDay2.AddHours(10).AddMinutes(30), 30, "Routine lab results review", AppointmentStatus.Completed, createdAt,
-                ("Booked", null, AppointmentStatus.Confirmed, $"{IdentitySeeder.DemoStaffEmail} (Staff)", "Booked by clinic staff."),
-                ("Completed", AppointmentStatus.Confirmed, AppointmentStatus.Completed, $"{IdentitySeeder.DemoStaffEmail} (Staff)", "Visit completed.")),
+            completedPrev,
             BuildSeedAppointment(1, 2, svcGeneral, prevDay5.AddHours(14), 30, "Flu shot consultation", AppointmentStatus.Cancelled, createdAt,
                 ("Requested", null, AppointmentStatus.Pending, $"{DemoPatientEmail} (Patient)", "Booking request submitted."),
                 ("Cancelled", AppointmentStatus.Pending, AppointmentStatus.Cancelled, $"{DemoPatientEmail} (Patient)", "Cancelled by patient.")),

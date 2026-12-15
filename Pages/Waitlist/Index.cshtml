@@ -1,0 +1,132 @@
+@page
+@using ClinicBooking.Models
+@model ClinicBooking.Pages.Waitlist.IndexModel
+@{
+    ViewData["Title"] = "My Waitlist";
+}
+
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">My Waitlist</h1>
+        <p class="cb-page-subtitle">When a matching slot opens from a cancellation or decline, we email you right away. The first patient to book gets the slot.</p>
+    </div>
+    <div class="page-actions">
+        <a asp-page="/Appointments/Create" class="btn btn-primary">Book Appointment</a>
+        <a asp-page="/Index" class="btn btn-outline-secondary">Back to Dashboard</a>
+    </div>
+</div>
+
+@if (Model.Entries.Count == 0)
+{
+    <div class="cb-empty-state">
+        <h2 class="cb-empty-title">No waitlist entries yet</h2>
+        <p class="cb-empty-copy">When a doctor has no open time slots for your preferred date during booking, you can join the waitlist from the booking page.</p>
+        <div class="form-actions justify-content-md-center">
+            <a asp-page="/Appointments/Create" class="btn btn-primary">Check Available Slots</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="cb-table-card">
+        <div class="table-responsive">
+            <table class="table cb-table-clean align-middle responsive-cards">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        @if (Model.HasDependents)
+                        {
+                            <th>Patient</th>
+                        }
+                        <th>Doctor</th>
+                        <th>Service</th>
+                        <th>Status</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var entry in Model.Entries)
+                    {
+                        var isOpen = entry.Status is WaitlistStatus.Active or WaitlistStatus.Notified;
+                        <tr>
+                            <td data-label="Date" class="text-lg-nowrap fw-semibold">
+                                @entry.PreferredDate.ToString("yyyy-MM-dd")
+                            </td>
+                            @if (Model.HasDependents)
+                            {
+                                <td data-label="Patient">
+                                    @entry.Patient?.FirstName @entry.Patient?.LastName
+                                </td>
+                            }
+                            <td data-label="Doctor">@entry.Doctor?.FullName</td>
+                            <td data-label="Service">
+                                <div class="cb-cell-stack">
+                                    <div>@entry.ClinicService?.Name</div>
+                                    <div class="text-muted small">@entry.Reason</div>
+                                </div>
+                            </td>
+                            <td data-label="Status">
+                                <div class="cb-cell-stack">
+                                    <span class="@entry.Status.ToBadgeClass()">
+                                        @switch (entry.Status)
+                                        {
+                                            case WaitlistStatus.Active:
+                                                <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <circle cx="8" cy="8" r="6" />
+                                                    <path d="M8 4.75V8l2.25 1.25" />
+                                                </svg>
+                                                break;
+                                            case WaitlistStatus.Notified:
+                                                <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <circle cx="8" cy="8" r="6" />
+                                                    <path d="M5.5 8.2 7.2 9.9 10.7 6.3" />
+                                                </svg>
+                                                break;
+                                            default:
+                                                <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <circle cx="8" cy="8" r="6" />
+                                                    <path d="m5.75 5.75 4.5 4.5" />
+                                                    <path d="m10.25 5.75-4.5 4.5" />
+                                                </svg>
+                                                break;
+                                        }
+                                        <span>@entry.Status.ToDisplayName()</span>
+                                    </span>
+                                    @if (entry.LastNotifiedAtUtc.HasValue)
+                                    {
+                                        <div class="text-muted small mt-1">
+                                            Notified @Model.ToClinicTime(entry.LastNotifiedAtUtc.Value).ToString("MMM d HH:mm")
+                                        </div>
+                                    }
+                                </div>
+                            </td>
+                            <td class="text-end text-lg-nowrap actions-cell">
+                                <div class="cb-table-actions">
+                                    @if (isOpen)
+                                    {
+                                        <a asp-page="/Appointments/Create"
+                                           asp-route-patientId="@entry.PatientId"
+                                           asp-route-serviceId="@entry.ClinicServiceId"
+                                           asp-route-doctorId="@entry.DoctorId"
+                                           asp-route-date="@entry.PreferredDate.ToString("yyyy-MM-dd")"
+                                           class="btn btn-sm @(entry.Status == WaitlistStatus.Notified ? "btn-primary" : "btn-outline-primary")">
+                                            Book Slot
+                                        </a>
+                                        <form method="post" asp-page-handler="Leave" asp-route-id="@entry.Id" class="d-md-inline"
+                                              onsubmit="return confirm('Leave the waitlist for this date?');">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">Leave Waitlist</button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted small">&mdash;</span>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

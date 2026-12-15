@@ -55,6 +55,8 @@ Status is always communicated with **text label + shape/dot or icon + color** (n
 |---|---|---|---|---|---|
 | **Pending** | `#FEF3C7` | `#E8C872` | `#854D0E` | 6.2:1 | `#B45309` |
 | **Confirmed** | `#E6F4F2` | `#99D5CD` | `#0F5D56` | 6.8:1 | `#0F766E` |
+| **Arrived** | `#E8F3FA` | `#9BC7E3` | `#0C4A6E` | 8.5:1 | `#0369A1` |
+| **In Consultation** | `#DCF2EE` | `#76C7BA` | `#0B4F4A` | 8.1:1 | `#0F766E` |
 | **Completed** | `#E7F6EC` | `#A3D9B5` | `#166534` | 6.4:1 | `#15803D` |
 | **Cancelled** | `#EEF2F5` | `#CBD5DE` | `#3E4E59` | 7.7:1 | `#64748B` |
 | **No-Show** | `#FCECEE` | `#F0B7BE` | `#9F1239` | 7.0:1 | `#BE123C` |
@@ -114,7 +116,12 @@ Elevation is declared once per surface (crisp 1px border **or** soft offset shad
 
 ## 8. Component Rules
 
-- **Layout Shell (`Pages/Shared/_Layout.cshtml`):** Skip-to-main-content link (`.cb-skip-link`) visible on keyboard focus, sticky clinical navbar (`cb-navbar`) with plain `ClinicBooking` wordmark, `aria-current="page"` active links, role pill badges (`Admin`, `Staff`, `Patient`), single-row tablet layout (`768px`), full-width `44px` mobile menu controls, icon+text dismissible alerts (`role="status"` / `role="alert"`), and a two-sided footer showing the active clinic time zone (`ClinicClock.IanaTimeZoneId`).
+- **Layout Shell (`Pages/Shared/_Layout.cshtml`):** Skip-to-main-content link (`.cb-skip-link`) visible on keyboard focus, sticky clinical navbar (`cb-navbar`) with plain `ClinicBooking` wordmark, `aria-current="page"` active links, role pill badges (`Admin`, `Staff`, `Doctor`, `Patient`), single-row tablet layout (`768px`, full-width navbar container between `768px` and `991px` with decorative logout icon hidden to prevent right-edge clipping), full-width `44px` mobile menu controls, icon+text dismissible alerts (`role="status"` / `role="alert"`), and a two-sided footer showing the active clinic time zone (`ClinicClock.IanaTimeZoneId`).
+- **Status Badges (`Pages/Shared/_AppointmentStatusBadge.cshtml`):** Pill shape (`--cb-radius-pill`), tinted semantic background + `1px` semantic border + `>= 6:1` dark semantic text + distinct 14px inline SVG icon + explicit status text across all seven statuses (`Pending`, `Confirmed`, `Arrived`, `In Consultation`, `Completed`, `Cancelled`, `No-Show`).
+- **Staff & Doctor Calendar (`Pages/Calendar/Index.cshtml`):** Pure CSS Grid time board (`08:00–17:00`, 36 15-minute tracks positioned via static `.cb-cal-r-1..36` and `.cb-cal-s-1..36` classes with zero inline `style=` attributes), clickable open slots, icon+text unavailable blocks (breaks, leave, holidays, non-working hours), and a single-doctor chronological agenda list (`.cb-cal-mobile`) below `768px`.
+- **Live Queue Board (`Pages/Queue/Index.cshtml`, `_QueueBoardContent.cshtml`):** Summary cards (`Waiting Now`, `In Consultation`, `Longest Wait`), live 20-second polling indicator bar with manual `Refresh now`, monospace queue number chips (`.cb-queue-num`), `Next in line` pills, and a Doctor `Current Patient` spotlight card (`.cb-queue-spotlight`).
+- **Family Members & Waitlist (`Pages/Account/Family.cshtml`, `Pages/Waitlist/Index.cshtml`):** Dependent management cards, "Who is this for?" selector inside the booking stepper, inline `.cb-waitlist-callout` when a date is full, and icon+text waitlist status badges.
+- **Admin Reports (`Pages/Reports/Index.cshtml`):** Inline SVG bar charts (appointments per day/week, status breakdown, doctor utilization) styled solely through `--cb-*` CSS classes, a CSS Grid weekday × hour heatmap with explicit numeric counts in every cell across a high-contrast 5-step clinical teal ramp (`.cb-heat-0` to `.cb-heat-4`), expandable `<details>` HTML table alternatives for every chart, empty states, and PII-free CSV export.
 - **Buttons:** One unified radius (`--cb-radius-sm`), medium-semibold weight (`600`), clear visual hierarchy, and progressive submit-loading protection (`wwwroot/js/site.js` setting `aria-busy="true"` and `.is-loading` on valid POST submissions):
   - Primary (`.btn-primary`): solid `--cb-accent` teal for the single dominant action per view.
   - Secondary (`.btn-outline-secondary`): white surface with `--cb-border-strong` border and `--cb-text-primary` text.
@@ -134,9 +141,9 @@ Elevation is declared once per surface (crisp 1px border **or** soft offset shad
 
 ## 9. Verification & Skill Alignment
 
-- **Automated checks:** `dotnet build ClinicBooking.csproj` (`0` warnings, `0` errors); `dotnet test tests/ClinicBooking.Tests/ClinicBooking.Tests.csproj` (`92/92` passing); static audit confirmed zero hard-coded colors, inline `style=` attributes, CDN links, or positive `tabindex` values in `Pages/**/*.cshtml`.
-- **Responsive & Accessibility Pass:** Verified `26` routes across Anonymous, Admin, Staff, and Patient roles at `1280x900`, `768x900`, and `360x800` with zero horizontal page scrolling, single-row `768px` navbars, visible keyboard `Tab` skip-to-content link, `>= 44px` mobile touch controls, and `>= 4.5:1` contrast across all semantic token pairs.
-- **README Screenshots:** All 9 screenshots in `docs/screenshots/` refreshed using seeded fake data only.
+- **Automated checks:** `dotnet build ClinicBooking.csproj --configuration Release` (`0` warnings, `0` errors); `dotnet test tests/ClinicBooking.Tests/ClinicBooking.Tests.csproj --configuration Release` (`137/137` passing); static audit confirmed zero hard-coded colors, inline `style=` attributes, CDN links, or positive `tabindex` values in `Pages/**/*.cshtml`.
+- **Responsive & Accessibility Pass:** Verified end-to-end across Admin, Staff, Doctor, and Patient roles at `1280x900`, `768x900`, and `360x800` with zero horizontal page scrolling, single-row `768px` navbars with zero right-edge clipping, visible keyboard `Tab` skip-to-content link, `>= 44px` mobile touch controls, table alternatives for all report charts, and `>= 4.5:1` contrast across all semantic token pairs.
+- **README Screenshots:** V6 operational screenshots captured in `docs/screenshots/` (`staff-calendar.png`, `queue-board.png`, `doctor-dashboard.png`, `admin-reports.png`, `mobile-agenda-360px.png`) using seeded fake data only.
 - **Applied from `impeccable`:** Operate-mode restraint, fixed `rem` scale, single sans family, browser-surface theming (`::selection`, `caret-color`, `tabular-nums`), elevation declared once, skeleton loading states, no eyebrow kickers, no one-sided border stripes.
 - **Applied from `ui-ux-pro-max`:** Priority-ordered accessibility checks (`>= 4.5:1`, `44px` targets, visible focus, `prefers-reduced-motion`), clinical teal/neutral palette direction, inline SVG iconography without emojis.
 - **Applied from `taste`:** Equal content edges, single unified button/card/radius system, clear action copy (verb + object), zero violet/lavender tints, strict 360px/768px/desktop overflow checks.
