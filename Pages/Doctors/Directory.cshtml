@@ -1,0 +1,319 @@
+@page
+@using ClinicBooking.Models
+@using ClinicBooking.Services
+@model ClinicBooking.Pages.Doctors.DirectoryModel
+@{
+    ViewData["Title"] = "Doctor Directory";
+    var startIndex = Model.Result.TotalCount == 0
+        ? 0
+        : ((Model.Result.Page - 1) * Model.Result.PageSize) + 1;
+    var endIndex = Math.Min(Model.Result.TotalCount, startIndex + Model.Result.Items.Count - 1);
+}
+
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">Doctor Directory</h1>
+        <p class="cb-page-subtitle">Browse active physicians, spoken languages, consultation fees, and next available slots.</p>
+    </div>
+    <div class="page-actions">
+        @if (User.IsStaffOrAdmin())
+        {
+            <a asp-page="./Index" class="btn btn-outline-secondary">Manage Doctors</a>
+        }
+        @if (User.IsDoctor())
+        {
+            <a asp-page="./MyProfile" class="btn btn-outline-primary">Edit My Profile</a>
+        }
+        @if (Model.CanBook)
+        {
+            <a asp-page="/Appointments/Create" class="btn btn-primary">
+                <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 5v14" />
+                    <path d="M5 12h14" />
+                </svg>
+                Book Appointment
+            </a>
+        }
+    </div>
+</div>
+
+<div class="cb-filter-card">
+    <form method="get" class="row g-3 align-items-end">
+        <div class="col-12 col-md-6 col-lg-4">
+            <label asp-for="Name" class="form-label">Doctor Name</label>
+            <input asp-for="Name" class="form-control" placeholder="Search by doctor name..." />
+        </div>
+
+        <div class="col-12 col-sm-6 col-lg-3">
+            <label asp-for="Specialty" class="form-label">Specialty</label>
+            <select asp-for="Specialty" class="form-select">
+                <option value="">All specialties</option>
+                @foreach (var specialty in Model.Result.AvailableSpecialties)
+                {
+                    <option value="@specialty">@specialty</option>
+                }
+            </select>
+        </div>
+
+        <div class="col-12 col-sm-6 col-lg-3">
+            <label asp-for="Language" class="form-label">Language</label>
+            <select asp-for="Language" class="form-select">
+                <option value="">All languages</option>
+                @foreach (var language in Model.Result.AvailableLanguages)
+                {
+                    <option value="@language">@language</option>
+                }
+            </select>
+        </div>
+
+        <div class="col-12 col-sm-6 col-lg-2">
+            <label asp-for="MinRating" class="form-label">Minimum Rating</label>
+            <select asp-for="MinRating" class="form-select">
+                <option value="">Any rating</option>
+                <option value="4">4+ stars</option>
+                <option value="3">3+ stars</option>
+                <option value="2">2+ stars</option>
+                <option value="1">1+ stars</option>
+            </select>
+        </div>
+
+        <div class="col-12 col-sm-6 col-lg-3">
+            <label asp-for="SortBy" class="form-label">Sort By</label>
+            <select asp-for="SortBy" class="form-select">
+                <option value="name">Name (A–Z)</option>
+                <option value="rating_desc">Highest rated</option>
+                <option value="rating_asc">Lowest rated</option>
+                <option value="reviews_desc">Most reviewed</option>
+            </select>
+        </div>
+
+        <div class="col-12 col-lg-auto">
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Apply Filters</button>
+                @if (Model.HasActiveFilters)
+                {
+                    <a asp-page="./Directory" class="btn btn-outline-secondary">Clear</a>
+                }
+            </div>
+        </div>
+
+        <div class="col-12">
+            <div class="form-check cb-filter-check">
+                <input asp-for="OpeningsNext7Days" class="form-check-input" />
+                <label asp-for="OpeningsNext7Days" class="form-check-label">
+                    Has openings in the next 7 days
+                </label>
+            </div>
+        </div>
+    </form>
+</div>
+
+<div class="cb-directory-summary mb-3">
+    <p class="mb-0 text-muted small">
+        @if (Model.Result.TotalCount == 0)
+        {
+            <span>0 matching doctors</span>
+        }
+        else
+        {
+            <span>Showing @startIndex–@endIndex of @Model.Result.TotalCount active @(Model.Result.TotalCount == 1 ? "doctor" : "doctors")</span>
+        }
+    </p>
+</div>
+
+@if (Model.Result.Items.Count == 0)
+{
+    <div class="cb-empty-state">
+        <h2 class="cb-empty-title">
+            @(Model.HasActiveFilters ? "No matching doctors found" : "No active doctors available")
+        </h2>
+        <p class="cb-empty-copy">
+            @(Model.HasActiveFilters
+                ? "Try broadening your search name, specialty, language, or availability filter."
+                : "There are currently no active doctors listed in the clinic directory.")
+        </p>
+        @if (Model.HasActiveFilters)
+        {
+            <div class="form-actions justify-content-md-center">
+                <a asp-page="./Directory" class="btn btn-outline-secondary">Clear Filters</a>
+            </div>
+        }
+    </div>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var card in Model.Result.Items)
+        {
+            var doctor = card.Doctor;
+            var feeLabel = DoctorService.FormatFeePhp(doctor.ConsultationFeePhp);
+            <div class="col-12 col-md-6 col-xl-4 d-flex">
+                <article class="cb-doctor-card w-100">
+                    <div class="cb-doctor-card-head">
+                        <div class="cb-avatar" aria-hidden="true">@card.Initials</div>
+                        <div class="cb-doctor-card-identity">
+                            <h2 class="cb-doctor-card-name">
+                                <a asp-page="./Profile" asp-route-id="@doctor.Id" class="cb-doctor-name-link">@doctor.FullName</a>
+                            </h2>
+                            <p class="cb-doctor-card-specialty">@doctor.Specialization</p>
+                        </div>
+                    </div>
+
+                    <div class="cb-doctor-card-status">
+                        @if (card.RatingSummary.IsNew)
+                        {
+                            <span class="cb-rating-pill cb-rating-pill-new">
+                                <svg class="cb-star-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                    <path d="M12 2.5l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.4l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.5z" />
+                                </svg>
+                                New
+                                @if (card.RatingSummary.ReviewCount > 0)
+                                {
+                                    <span class="cb-rating-count">(@card.RatingSummary.ReviewCount)</span>
+                                }
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="cb-rating-pill" aria-label="Average rating @card.RatingSummary.DisplayAverage?.ToString("0.0") out of 5 from @card.RatingSummary.ReviewCount reviews">
+                                <svg class="cb-star-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                    <path d="M12 2.5l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.4l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.5z" />
+                                </svg>
+                                @card.RatingSummary.DisplayAverage?.ToString("0.0")
+                                <span class="cb-rating-count">(@card.RatingSummary.ReviewCount)</span>
+                            </span>
+                        }
+
+                        @if (doctor.AcceptingNewPatients)
+                        {
+                            <span class="cb-status-badge cb-status-confirmed">
+                                <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="8" cy="8" r="6" />
+                                    <path d="m5.5 8 1.7 1.7 3.3-3.4" />
+                                </svg>
+                                Accepting new patients
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="cb-status-badge cb-status-cancelled">
+                                <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="8" cy="8" r="6" />
+                                    <path d="M5.5 8h5" />
+                                </svg>
+                                Not accepting new patients
+                            </span>
+                        }
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(doctor.Bio))
+                    {
+                        <p class="cb-doctor-card-bio">@doctor.Bio</p>
+                    }
+                    else
+                    {
+                        <p class="cb-doctor-card-bio cb-doctor-card-bio-empty">Clinic physician in @doctor.Specialization.</p>
+                    }
+
+                    <dl class="cb-doctor-meta-list">
+                        <div class="cb-doctor-meta-row">
+                            <dt>Languages</dt>
+                            <dd>
+                                @if (card.Languages.Count > 0)
+                                {
+                                    <div class="cb-chip-list">
+                                        @foreach (var lang in card.Languages)
+                                        {
+                                            <span class="cb-chip">@lang</span>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">Not specified</span>
+                                }
+                            </dd>
+                        </div>
+
+                        <div class="cb-doctor-meta-row">
+                            <dt>Consultation Fee</dt>
+                            <dd class="cb-tabular-nums">
+                                @(feeLabel ?? "Not listed")
+                            </dd>
+                        </div>
+                    </dl>
+
+                    <div class="cb-next-slot-box @(card.NextAvailableSlot is not null ? "cb-next-slot-available" : "cb-next-slot-none")">
+                        <span class="cb-next-slot-label">Next available slot</span>
+                        @if (card.NextAvailableSlot is not null)
+                        {
+                            <span class="cb-next-slot-value">
+                                <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="9" />
+                                    <polyline points="12 7 12 12 15 14" />
+                                </svg>
+                                @Model.FormatNextSlot(card.NextAvailableSlot)
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="cb-next-slot-value cb-next-slot-muted">No openings in booking window</span>
+                        }
+                    </div>
+
+                    <div class="cb-doctor-card-actions">
+                        <a asp-page="./Profile" asp-route-id="@doctor.Id" class="btn btn-outline-secondary">View Profile</a>
+                        @if (Model.CanBook)
+                        {
+                            <a asp-page="/Appointments/Create" asp-route-doctorId="@doctor.Id" class="btn btn-primary">Book</a>
+                        }
+                    </div>
+                </article>
+            </div>
+        }
+    </div>
+
+    @if (Model.Result.TotalPages > 1)
+    {
+        <nav class="cb-pagination mt-4" aria-label="Doctor directory pages">
+            <div class="cb-pagination-info">
+                Page @Model.Result.Page of @Model.Result.TotalPages
+            </div>
+            <div class="cb-pagination-actions">
+                @if (Model.Result.Page > 1)
+                {
+                    <a asp-page="./Directory"
+                       asp-route-Name="@Model.Name"
+                       asp-route-Specialty="@Model.Specialty"
+                       asp-route-Language="@Model.Language"
+                       asp-route-MinRating="@Model.MinRating"
+                       asp-route-SortBy="@Model.SortBy"
+                       asp-route-OpeningsNext7Days="@Model.OpeningsNext7Days"
+                       asp-route-page="@(Model.Result.Page - 1)"
+                       class="btn btn-outline-secondary">Previous</a>
+                }
+                else
+                {
+                    <span class="btn btn-outline-secondary disabled" aria-disabled="true">Previous</span>
+                }
+
+                @if (Model.Result.Page < Model.Result.TotalPages)
+                {
+                    <a asp-page="./Directory"
+                       asp-route-Name="@Model.Name"
+                       asp-route-Specialty="@Model.Specialty"
+                       asp-route-Language="@Model.Language"
+                       asp-route-MinRating="@Model.MinRating"
+                       asp-route-SortBy="@Model.SortBy"
+                       asp-route-OpeningsNext7Days="@Model.OpeningsNext7Days"
+                       asp-route-page="@(Model.Result.Page + 1)"
+                       class="btn btn-outline-secondary">Next</a>
+                }
+                else
+                {
+                    <span class="btn btn-outline-secondary disabled" aria-disabled="true">Next</span>
+                }
+            </div>
+        </nav>
+    }
+}

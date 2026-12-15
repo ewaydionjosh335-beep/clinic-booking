@@ -1,0 +1,86 @@
+@page
+@model ClinicBooking.Pages.GroupSessions.CreateModel
+@{
+    ViewData["Title"] = "Create Group Session";
+}
+
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">Create Group Session</h1>
+        <p class="cb-page-subtitle">Schedule a multi-seat session within clinic hours (@Model.ClinicTimeZoneId).</p>
+    </div>
+    <div class="page-actions">
+        <a asp-page="./Index" class="btn btn-outline-secondary">Back to Group Sessions</a>
+    </div>
+</div>
+
+@if (Model.GroupServices.Count == 0)
+{
+    <div class="cb-empty-state">
+        <h2 class="cb-empty-title">No group services configured</h2>
+        <p class="cb-empty-copy">Mark an active clinic service as a group service before scheduling a group session.</p>
+        @if (User.IsInRole(ClinicBooking.Models.Roles.Admin))
+        {
+            <div class="form-actions justify-content-md-center">
+                <a asp-page="/ClinicServices/Index" class="btn btn-primary">Manage Clinic Services</a>
+            </div>
+        }
+    </div>
+}
+else
+{
+    <div class="row">
+        <div class="col-lg-8 col-xl-6">
+            <div class="cb-form-card">
+                <form method="post">
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger mb-4" role="alert"></div>
+
+                    <div class="mb-3">
+                        <label asp-for="Input.ClinicServiceId" class="form-label">Group Service</label>
+                        <select asp-for="Input.ClinicServiceId" class="form-select">
+                            <option value="">-- Select Group Service --</option>
+                            @foreach (var svc in Model.GroupServices)
+                            {
+                                <option value="@svc.Id">@svc.Name (@svc.DurationMinutes min)</option>
+                            }
+                        </select>
+                        <span asp-validation-for="Input.ClinicServiceId" class="text-danger"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Input.DoctorId" class="form-label">Doctor</label>
+                        <select asp-for="Input.DoctorId" asp-items="Model.DoctorOptions" class="form-select">
+                            <option value="">-- Select Doctor --</option>
+                        </select>
+                        <span asp-validation-for="Input.DoctorId" class="text-danger"></span>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-12 col-sm-7">
+                            <label asp-for="Input.StartTime" class="form-label">Start Time</label>
+                            <input asp-for="Input.StartTime" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control" />
+                            <span asp-validation-for="Input.StartTime" class="text-danger"></span>
+                            <div class="form-text">End time is set automatically from the service duration.</div>
+                        </div>
+
+                        <div class="col-12 col-sm-5">
+                            <label asp-for="Input.Capacity" class="form-label">Seat Capacity</label>
+                            <input asp-for="Input.Capacity" type="number" min="2" max="100" class="form-control" />
+                            <span asp-validation-for="Input.Capacity" class="text-danger"></span>
+                            <div class="form-text">Between 2 and 100 seats.</div>
+                        </div>
+                    </div>
+
+                    <div class="cb-form-actions">
+                        <button type="submit" class="btn btn-primary">Create Session</button>
+                        <a asp-page="./Index" class="btn btn-outline-secondary">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

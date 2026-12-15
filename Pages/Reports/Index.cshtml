@@ -33,9 +33,12 @@
         </p>
     </div>
     <div class="page-actions">
+        <a asp-page="/Feedback/Index" class="btn btn-outline-secondary">Manage Feedback</a>
         <a asp-page-handler="ExportCsv"
            asp-route-From="@fromParam"
            asp-route-To="@toParam"
+           asp-route-MinRating="@Model.MinRating"
+           asp-route-DoctorSort="@Model.DoctorSort"
            class="btn btn-primary">
             <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -47,32 +50,58 @@
     </div>
 </div>
 
-<section class="cb-filter-card mb-4" aria-label="Report date range">
+<section class="cb-filter-card mb-4" aria-label="Report filters">
     <form method="get" class="row g-3 align-items-end">
-        <div class="col-12 col-sm-6 col-md-3">
+        <div class="col-12 col-sm-6 col-md-3 col-lg-2">
             <label asp-for="From" class="form-label">From Date</label>
             <input asp-for="From" asp-format="{0:yyyy-MM-dd}" type="date" class="form-control" />
         </div>
-        <div class="col-12 col-sm-6 col-md-3">
+        <div class="col-12 col-sm-6 col-md-3 col-lg-2">
             <label asp-for="To" class="form-label">To Date</label>
             <input asp-for="To" asp-format="{0:yyyy-MM-dd}" type="date" class="form-control" />
         </div>
-        <div class="col-12 col-md-auto">
-            <button type="submit" class="btn btn-outline-primary w-100">Apply Range</button>
+        <div class="col-12 col-sm-6 col-md-3 col-lg-2">
+            <label asp-for="MinRating" class="form-label">Doctor Rating</label>
+            <select asp-for="MinRating" class="form-select">
+                <option value="">All ratings</option>
+                <option value="4">4+ stars</option>
+                <option value="3">3+ stars</option>
+                <option value="2">2+ stars</option>
+                <option value="1">1+ stars</option>
+            </select>
         </div>
-        <div class="col-12 col-md-auto ms-md-auto">
+        <div class="col-12 col-sm-6 col-md-3 col-lg-2">
+            <label asp-for="DoctorSort" class="form-label">Sort Doctors</label>
+            <select asp-for="DoctorSort" class="form-select">
+                <option value="name">Name (A–Z)</option>
+                <option value="rating_desc">Highest rated</option>
+                <option value="rating_asc">Lowest rated</option>
+                <option value="utilization_desc">Highest utilization</option>
+                <option value="visits_desc">Most visits</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-auto">
+            <button type="submit" class="btn btn-outline-primary w-100">Apply Filters</button>
+        </div>
+        <div class="col-12 col-lg-auto ms-lg-auto">
             <div class="cb-report-presets" role="group" aria-label="Quick date presets">
                 <a asp-page="./Index"
                    asp-route-From="@today.AddDays(-6).ToString("yyyy-MM-dd")"
                    asp-route-To="@today.ToString("yyyy-MM-dd")"
+                   asp-route-MinRating="@Model.MinRating"
+                   asp-route-DoctorSort="@Model.DoctorSort"
                    class="btn btn-sm btn-outline-secondary">Last 7d</a>
                 <a asp-page="./Index"
                    asp-route-From="@today.AddDays(-29).ToString("yyyy-MM-dd")"
                    asp-route-To="@today.ToString("yyyy-MM-dd")"
+                   asp-route-MinRating="@Model.MinRating"
+                   asp-route-DoctorSort="@Model.DoctorSort"
                    class="btn btn-sm btn-outline-secondary">Last 30d</a>
                 <a asp-page="./Index"
                    asp-route-From="@today.AddDays(-89).ToString("yyyy-MM-dd")"
                    asp-route-To="@today.ToString("yyyy-MM-dd")"
+                   asp-route-MinRating="@Model.MinRating"
+                   asp-route-DoctorSort="@Model.DoctorSort"
                    class="btn btn-sm btn-outline-secondary">Last 90d</a>
             </div>
         </div>
@@ -113,10 +142,10 @@
     </div>
 </section>
 
-<!-- Check-in Waiting Time Summary -->
-<section class="mb-4" aria-label="Waiting time metrics">
+<!-- Check-in Waiting Time & Average Rating Summary -->
+<section class="mb-4" aria-label="Waiting time and patient rating metrics">
     <div class="row g-3">
-        <div class="col-12 col-sm-6">
+        <div class="col-12 col-md-4">
             <div class="cb-stat-card">
                 <div class="cb-stat-label">Average Waiting Time</div>
                 <div class="cb-stat-value">
@@ -129,7 +158,7 @@
                 </div>
             </div>
         </div>
-        <div class="col-12 col-sm-6">
+        <div class="col-12 col-md-4">
             <div class="cb-stat-card">
                 <div class="cb-stat-label">Longest Waiting Time</div>
                 <div class="cb-stat-value">
@@ -139,6 +168,19 @@
                     @(r.CheckInSampleCount > 0
                         ? "From arrival to consultation start"
                         : "Check in patients on the Queue board to record wait times")
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-md-4">
+            <div class="cb-stat-card">
+                <div class="cb-stat-label">Average Rating</div>
+                <div class="cb-stat-value">
+                    @(r.AverageRating.HasValue ? $"{r.AverageRating.Value:0.0} / 5" : "—")
+                </div>
+                <div class="cb-queue-stat-sub">
+                    @(r.FeedbackCount > 0
+                        ? $"Based on {r.FeedbackCount} post-visit {(r.FeedbackCount == 1 ? "review" : "reviews")}"
+                        : "No patient feedback in this date range")
                 </div>
             </div>
         </div>
@@ -394,6 +436,7 @@
                                     <th class="text-end">Booked</th>
                                     <th class="text-end">Scheduled</th>
                                     <th class="text-end">Utilization</th>
+                                    <th class="text-end">Rating</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -410,6 +453,17 @@
                                         <td data-label="Booked" class="text-end">@doc.BookedMinutes min</td>
                                         <td data-label="Scheduled" class="text-end">@doc.ScheduledMinutes min</td>
                                         <td data-label="Utilization" class="text-end fw-semibold">@doc.UtilizationPercent.ToString("0.0")%</td>
+                                        <td data-label="Rating" class="text-end cb-tabular-nums">
+                                            @if (doc.AverageRating.HasValue)
+                                            {
+                                                <span class="fw-semibold">@doc.AverageRating.Value.ToString("0.0") / 5</span>
+                                                <span class="text-muted small">(@doc.ReviewCount)</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">No reviews</span>
+                                            }
+                                        </td>
                                     </tr>
                                 }
                             </tbody>

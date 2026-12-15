@@ -36,4 +36,23 @@
     });
 
     window.addEventListener("pageshow", resetSubmitButtons);
+
+    document.addEventListener("change", function (event) {
+        var input = event.target;
+        if (!input || !input.matches('input[data-pref-channel]')) return;
+
+        var row = input.closest('[data-essential-row="true"]');
+        if (!row) return;
+
+        var toggles = Array.prototype.slice.call(row.querySelectorAll('input[data-pref-channel]'));
+        var anyChecked = toggles.some(function (t) { return t.checked; });
+        if (!anyChecked) {
+            input.checked = true;
+            var title = row.getAttribute("data-event-title") || "This notification";
+            var liveRegion = document.querySelector('[data-cb-pref-live="true"]');
+            if (liveRegion) {
+                liveRegion.textContent = title + " is essential. Keep at least one channel enabled.";
+            }
+        }
+    });
 })();

@@ -64,6 +64,7 @@
                 Book Appointment
             </a>
         }
+        <a asp-page="/GroupSessions/Index" class="btn btn-outline-secondary">Group Sessions</a>
         <a asp-page="/Appointments/Index" asp-route-Date="@selectedDateParam" class="btn btn-outline-secondary">@(isDoctorView ? "My Appointments" : "Appointments List")</a>
     </div>
 </div>
@@ -227,7 +228,8 @@ else
 
                     @foreach (var col in cal.Columns)
                     {
-                        var visitCount = col.Appointments.Count;
+                        var visitCount = col.Appointments.Count + col.Sessions.Sum(s => s.BookedCount);
+                        var sessionCount = col.Sessions.Count;
                         <div class="cb-cal-column">
                             <div class="cb-cal-col-head @(col.IsToday ? "is-today" : "") @(col.IsClosedDay ? "is-closed" : "")">
                                 <div class="cb-cal-col-title-row">
@@ -242,7 +244,7 @@ else
                                     <div class="cb-cal-col-sub">@col.HeaderSubtitle</div>
                                 }
                                 <div class="cb-cal-col-meta">
-                                    @(visitCount == 1 ? "1 visit" : $"{visitCount} visits")
+                                    @(visitCount == 1 ? "1 visit" : $"{visitCount} visits")@(sessionCount > 0 ? $" · {sessionCount} {(sessionCount == 1 ? "group" : "groups")}" : "")
                                 </div>
                             </div>
 
@@ -315,6 +317,37 @@ else
                                     </div>
                                 }
 
+                                @foreach (var session in col.Sessions)
+                                {
+                                    var timeRange = $"{session.StartTime:HH:mm}–{session.EndTime:HH:mm}";
+                                    var seatLabel = session.IsCancelled
+                                        ? $"Cancelled · {session.SeatCountLabel}"
+                                        : session.IsFull
+                                            ? $"Full · {session.SeatCountLabel}"
+                                            : session.SeatCountLabel;
+                                    <a asp-page="/GroupSessions/Details"
+                                       asp-route-id="@session.Id"
+                                       class="cb-cal-appt cb-cal-group @(session.IsCancelled ? "cb-cal-appt-cancelled" : "") @(session.IsCompact ? "cb-cal-appt-compact" : "") cb-cal-r-@session.StartRow cb-cal-s-@session.RowSpan"
+                                       aria-label="Group session @session.ServiceName, @timeRange, @seatLabel">
+                                        @if (session.IsCompact)
+                                        {
+                                            <div class="cb-cal-appt-inline">
+                                                <span class="cb-cal-appt-patient">@session.ServiceName</span>
+                                                <span class="cb-cal-seat-pill">@seatLabel</span>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="cb-cal-appt-top">
+                                                <span class="cb-cal-appt-time">@timeRange</span>
+                                                <span class="cb-cal-seat-pill">@seatLabel</span>
+                                            </div>
+                                            <div class="cb-cal-appt-patient">@session.ServiceName</div>
+                                            <div class="cb-cal-appt-service">Group session</div>
+                                        }
+                                    </a>
+                                }
+
                                 @foreach (var appt in col.Appointments)
                                 {
                                     var slug = StatusSlug(appt.Status);
@@ -364,7 +397,7 @@ else
 
         @foreach (var col in mobileColumns)
         {
-            var visitCount = col.Appointments.Count;
+            var visitCount = col.Appointments.Count + col.Sessions.Sum(s => s.BookedCount);
             <section class="cb-agenda-day" aria-label="@col.DoctorName, @col.Date.ToString("dddd, MMMM d")">
                 <div class="cb-agenda-day-head">
                     <div>
@@ -409,6 +442,26 @@ else
                                         </div>
                                         <div class="cb-agenda-patient">@appt.PatientName</div>
                                         <div class="cb-agenda-service">@appt.ServiceName</div>
+                                    </a>
+                                </li>
+                            }
+                            else if (item.Kind == CalendarAgendaItemKind.GroupSession && item.GroupSession is { } session)
+                            {
+                                var seatLabel = session.IsCancelled
+                                    ? $"Cancelled · {session.SeatCountLabel}"
+                                    : session.IsFull
+                                        ? $"Full · {session.SeatCountLabel}"
+                                        : $"Group · {session.SeatCountLabel}";
+                                <li>
+                                    <a asp-page="/GroupSessions/Details"
+                                       asp-route-id="@session.Id"
+                                       class="cb-agenda-card cb-agenda-group @(session.IsCancelled ? "cb-agenda-appt-cancelled" : "")">
+                                        <div class="cb-agenda-card-top">
+                                            <span class="cb-agenda-time">@itemRange</span>
+                                            <span class="cb-cal-seat-pill">@seatLabel</span>
+                                        </div>
+                                        <div class="cb-agenda-patient">@session.ServiceName</div>
+                                        <div class="cb-agenda-service">Group session (@session.SeatCountLabel seats)</div>
                                     </a>
                                 </li>
                             }

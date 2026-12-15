@@ -82,6 +82,34 @@
                 {
                     <span class="text-muted">&mdash;</span>
                 }
+                @if (Model.Appointment.GroupSessionId.HasValue)
+                {
+                    <div class="mt-1">
+                        <a asp-page="/GroupSessions/Details" asp-route-id="@Model.Appointment.GroupSessionId.Value" class="cb-link-action small">
+                            View Group Session
+                        </a>
+                    </div>
+                }
+            </dd>
+        </div>
+
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">Visit Mode</dt>
+            <dd class="cb-detail-value">
+                @if (Model.Appointment.IsOnline)
+                {
+                    <span class="cb-status-badge cb-status-arrived">
+                        <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="2" y="4" width="8.5" height="8" rx="1.5" />
+                            <path d="m10.5 7 3.5-2v6l-3.5-2" />
+                        </svg>
+                        Online
+                    </span>
+                }
+                else
+                {
+                    <span class="cb-chip">In-person</span>
+                }
             </dd>
         </div>
 
@@ -89,6 +117,17 @@
             <dt class="cb-detail-label">Created At (UTC)</dt>
             <dd class="cb-detail-value">@Model.Appointment.CreatedAt.ToString("yyyy-MM-dd HH:mm")</dd>
         </div>
+
+        @if (Model.Appointment.PatientPackage is not null)
+        {
+            <div class="cb-detail-item">
+                <dt class="cb-detail-label">Package</dt>
+                <dd class="cb-detail-value">
+                    @Model.Appointment.PatientPackage.PackageName
+                    <span class="cb-chip ms-1">@Model.Appointment.PackageSessionState</span>
+                </dd>
+            </div>
+        }
 
         @if (isStaffOrAdmin)
         {
@@ -206,11 +245,11 @@
 
             @if (status.IsActive())
             {
-                if (isStaffOrAdmin)
+                if (isStaffOrAdmin && !Model.Appointment.GroupSessionId.HasValue)
                 {
                     <a asp-page="./Edit" asp-route-id="@Model.Appointment.Id" class="btn btn-outline-secondary">Edit</a>
                 }
-                if (Model.CanModify)
+                if (Model.CanModify && !Model.Appointment.GroupSessionId.HasValue)
                 {
                     <a asp-page="./Reschedule" asp-route-id="@Model.Appointment.Id" class="btn btn-outline-primary">Reschedule</a>
                 }
@@ -225,6 +264,84 @@
         </div>
     }
 </div>
+
+@if (Model.Appointment.IsOnline && Model.CanViewMeetingLink)
+{
+    <section class="cb-detail-card mb-4" aria-labelledby="telehealth-heading">
+        <h2 id="telehealth-heading" class="cb-section-title mb-2">Online Visit Meeting Link</h2>
+
+        @if (!isStaffOrAdmin && !Model.IsDoctor)
+        {
+            @if (Model.CanPatientJoinNow && !string.IsNullOrWhiteSpace(Model.Appointment.MeetingLink))
+            {
+                <p class="text-muted small mb-3">Your online consultation room is ready. You can join now.</p>
+                <a href="@Model.Appointment.MeetingLink"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   class="btn btn-primary">
+                    <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="2" y="6" width="14" height="12" rx="2" />
+                        <path d="m16 10 6-3v10l-6-3" />
+                    </svg>
+                    Join Online Visit
+                </a>
+            }
+            else if (string.IsNullOrWhiteSpace(Model.Appointment.MeetingLink))
+            {
+                <p class="text-muted mb-0">@ClinicBooking.Services.TelehealthService.MissingLinkMessage</p>
+            }
+            else if (status == AppointmentStatus.Confirmed)
+            {
+                <p class="text-muted mb-0">
+                    The meeting link is set. The Join button will appear 15 minutes before the visit starts and stay open until the scheduled end time.
+                </p>
+            }
+            else
+            {
+                <p class="text-muted mb-0">The Join button is only available while an appointment is Confirmed.</p>
+            }
+        }
+        else
+        {
+            @if (Model.CanEditMeetingLink)
+            {
+                <form method="post" asp-page-handler="SaveMeetingLink" asp-route-id="@Model.Appointment.Id" class="row g-3 align-items-end">
+                    <div class="col-12 col-md-9">
+                        <label asp-for="MeetingLinkInput" class="form-label">External HTTPS Meeting Link</label>
+                        <input asp-for="MeetingLinkInput"
+                               type="url"
+                               maxlength="500"
+                               class="form-control"
+                               placeholder="https://meet.example.com/your-room" />
+                        <div class="form-text">HTTPS URLs only (max 500 characters). Visible only to this patient/guardian, assigned doctor, and clinic staff.</div>
+                    </div>
+                    <div class="col-12 col-md-3">
+                        <button type="submit" class="btn btn-primary w-100">Save Link</button>
+                    </div>
+                </form>
+                @if (!string.IsNullOrWhiteSpace(Model.Appointment.MeetingLink))
+                {
+                    <div class="mt-3">
+                        <a href="@Model.Appointment.MeetingLink"
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           class="btn btn-outline-primary btn-sm">
+                            Open Meeting Link
+                        </a>
+                    </div>
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(Model.Appointment.MeetingLink))
+            {
+                <p class="text-muted small mb-0">A meeting link was configured for this online visit.</p>
+            }
+            else
+            {
+                <p class="text-muted mb-0">@ClinicBooking.Services.TelehealthService.MissingLinkMessage</p>
+            }
+        }
+    </section>
+}
 
 @if (status == AppointmentStatus.Pending && isStaffOrAdmin)
 {
@@ -243,6 +360,90 @@
                 </button>
             </div>
         </form>
+    </section>
+}
+
+@if (Model.FeedbackEligibility is { } fb && (fb.CanSubmit || fb.AlreadySubmitted || fb.WindowExpired))
+{
+    <section id="feedback" class="cb-detail-card mb-4" aria-labelledby="visit-feedback-heading">
+        <h2 id="visit-feedback-heading" class="cb-section-title mb-2">Post-Visit Feedback</h2>
+
+        @if (fb.AlreadySubmitted && fb.ExistingFeedback is not null)
+        {
+            <p class="text-muted small mb-3">
+                Submitted on @Model.ToClinicTime(fb.ExistingFeedback.CreatedAtUtc).ToString("MMM d, yyyy · HH:mm") (@Model.ClinicTimeZoneId).
+            </p>
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <span class="cb-rating-pill" aria-label="@fb.ExistingFeedback.Rating out of 5 stars">
+                    <svg class="cb-star-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M12 2.5l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.4l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.5z" />
+                    </svg>
+                    @fb.ExistingFeedback.Rating / 5
+                </span>
+                @if (fb.ExistingFeedback.IsHidden)
+                {
+                    <span class="text-muted small">Comment hidden from public doctor profile</span>
+                }
+            </div>
+            @if (!string.IsNullOrWhiteSpace(fb.ExistingFeedback.Comment))
+            {
+                <p class="cb-bio-text mb-0">@fb.ExistingFeedback.Comment</p>
+            }
+            else
+            {
+                <p class="text-muted small mb-0">No written comment was included.</p>
+            }
+        }
+        else if (fb.CanSubmit)
+        {
+            <p class="text-muted small mb-3">
+                Rate your visit with @Model.Appointment.Doctor?.FullName.
+                @if (fb.DeadlineClinicTime.HasValue)
+                {
+                    <span>Feedback is open until @fb.DeadlineClinicTime.Value.ToString("MMM d, yyyy · HH:mm") (@Model.ClinicTimeZoneId).</span>
+                }
+            </p>
+
+            <form method="post" asp-page-handler="SubmitFeedback" asp-route-id="@Model.Appointment.Id">
+                <fieldset class="mb-3">
+                    <legend class="form-label">Rating (required)</legend>
+                    <div class="cb-rating-radio-group">
+                        @for (var star = 1; star <= 5; star++)
+                        {
+                            var starId = $"rating-star-{star}";
+                            <label for="@starId" class="cb-rating-choice">
+                                <input id="@starId"
+                                       type="radio"
+                                       name="FeedbackRating"
+                                       value="@star"
+                                       class="form-check-input"
+                                       required
+                                       checked="@(Model.FeedbackRating == star)" />
+                                <svg class="cb-star-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                    <path d="M12 2.5l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.4l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.5z" />
+                                </svg>
+                                <span>@star @(star == 1 ? "Star" : "Stars")</span>
+                            </label>
+                        }
+                    </div>
+                </fieldset>
+
+                <div class="mb-3">
+                    <label asp-for="FeedbackComment" class="form-label">Comment (optional)</label>
+                    <textarea asp-for="FeedbackComment" class="form-control" rows="3" maxlength="500"
+                              placeholder="Share what went well or how we can improve (max 500 characters)..."></textarea>
+                    <div class="form-text">Public comments on doctor profiles are shown anonymously as "Verified patient".</div>
+                </div>
+
+                <div class="cb-form-actions">
+                    <button type="submit" class="btn btn-primary">Submit Feedback</button>
+                </div>
+            </form>
+        }
+        else if (fb.WindowExpired)
+        {
+            <p class="text-muted mb-0">@fb.Reason</p>
+        }
     </section>
 }
 

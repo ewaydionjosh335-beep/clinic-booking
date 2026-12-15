@@ -1,0 +1,122 @@
+@page
+@using ClinicBooking.Services
+@model ClinicBooking.Pages.Packages.MyPackagesModel
+@{
+    ViewData["Title"] = "My Packages";
+    var hasDependents = Model.AccountPatients.Count > 1;
+}
+
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">My Packages</h1>
+        <p class="cb-page-subtitle">View your active and past multi-session clinic packages. Packages belong to one patient record and are not shared with dependents.</p>
+    </div>
+    <div class="page-actions">
+        <a asp-page="/Appointments/Create" class="btn btn-primary">Book Appointment</a>
+        <a asp-page="/Index" class="btn btn-outline-secondary">Dashboard</a>
+    </div>
+</div>
+
+@if (Model.Packages.Count == 0)
+{
+    <div class="cb-empty-state">
+        <h2 class="cb-empty-title">No packages assigned yet</h2>
+        <p class="cb-empty-copy">Packages can be purchased in person at the clinic and assigned to your patient record by clinic staff.</p>
+        <div class="form-actions justify-content-md-center">
+            <a asp-page="/Appointments/Create" class="btn btn-primary">Book Appointment</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var pkg in Model.Packages)
+        {
+            var statusLabel = PackageService.GetStatusLabel(pkg, Model.ClinicToday);
+            var badgeClass = statusLabel switch
+            {
+                "Active" => "cb-status-confirmed",
+                "Exhausted" => "cb-status-pending",
+                "Expired" => "cb-status-cancelled",
+                _ => "cb-status-noshow"
+            };
+            <div class="col-12 col-md-6 d-flex">
+                <article class="cb-doctor-card w-100">
+                    <div class="d-flex justify-content-between align-items-start gap-2">
+                        <div>
+                            <h2 class="cb-doctor-card-name">@pkg.PackageName</h2>
+                            @if (hasDependents && pkg.Patient is not null)
+                            {
+                                <p class="cb-doctor-card-specialty">
+                                    For: <strong>@pkg.Patient.FirstName @pkg.Patient.LastName</strong>
+                                    @(pkg.Patient.IsDependent ? $"({pkg.Patient.Relationship ?? "Dependent"})" : "(Myself)")
+                                </p>
+                            }
+                        </div>
+                        <span class="cb-status-badge @badgeClass">
+                            <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="8" cy="8" r="6" />
+                                @if (statusLabel == "Active")
+                                {
+                                    <path d="m5.5 8 1.7 1.7 3.3-3.4" />
+                                }
+                                else if (statusLabel == "Cancelled")
+                                {
+                                    <path d="m5.8 5.8 4.4 4.4M10.2 5.8l-4.4 4.4" />
+                                }
+                                else
+                                {
+                                    <path d="M5.5 8h5" />
+                                }
+                            </svg>
+                            @statusLabel
+                        </span>
+                    </div>
+
+                    <dl class="cb-doctor-meta-list">
+                        <div class="cb-doctor-meta-row">
+                            <dt>Remaining Sessions</dt>
+                            <dd class="cb-tabular-nums">
+                                <strong>@pkg.RemainingSessions</strong> of @pkg.TotalSessions remaining
+                                <span class="text-muted small d-block">@pkg.ReservedSessions reserved &middot; @pkg.ConsumedSessions completed</span>
+                            </dd>
+                        </div>
+
+                        <div class="cb-doctor-meta-row">
+                            <dt>Valid Until</dt>
+                            <dd class="cb-tabular-nums">@pkg.ExpiresOn.ToString("yyyy-MM-dd")</dd>
+                        </div>
+
+                        <div class="cb-doctor-meta-row">
+                            <dt>Covered Services</dt>
+                            <dd>
+                                <div class="cb-chip-list">
+                                    @if (pkg.PackageTemplate is not null)
+                                    {
+                                        @foreach (var cs in pkg.PackageTemplate.CoveredServices.OrderBy(c => c.ClinicService?.Name))
+                                        {
+                                            <span class="cb-chip">@(cs.ClinicService?.Name ?? $"Service #{cs.ClinicServiceId}")</span>
+                                        }
+                                    }
+                                </div>
+                            </dd>
+                        </div>
+                    </dl>
+
+                    @if (pkg.IsCancelled && !string.IsNullOrWhiteSpace(pkg.CancellationReason))
+                    {
+                        <div class="cb-moderation-note mt-auto">
+                            Cancelled: @pkg.CancellationReason
+                        </div>
+                    }
+                    else if (statusLabel == "Active")
+                    {
+                        <div class="cb-doctor-card-actions mt-auto">
+                            <a asp-page="/Appointments/Create" asp-route-patientId="@pkg.PatientId" class="btn btn-primary">Book Using Package</a>
+                        </div>
+                    }
+                </article>
+            </div>
+        }
+    </div>
+}

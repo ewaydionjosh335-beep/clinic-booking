@@ -4,6 +4,7 @@ using ClinicBooking.Data;
 using ClinicBooking.Models;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace ClinicBooking.Services;
@@ -14,14 +15,16 @@ public record AppointmentResult(
     bool IsConflict = false,
     string? Warning = null,
     int? AppointmentId = null,
-    string? BookingReference = null);
+    string? BookingReference = null,
+    AppointmentStatus? ResultingStatus = null);
 
 public record SlotBookingRequest(
     int PatientId,
     int DoctorId,
     int ClinicServiceId,
     DateTime StartTime,
-    string Reason);
+    string Reason,
+    int? PatientPackageId = null);
 
 public class AppointmentService(
     AppDbContext db,
@@ -30,20 +33,32 @@ public class AppointmentService(
     ClinicClock clock,
     ILogger<AppointmentService> logger,
     IOptions<ClinicOptions>? options = null,
-    WaitlistService? waitlistService = null)
+    WaitlistService? waitlistService = null,
+    NotificationService? notificationService = null,
+    ServiceBookingRuleService? bookingRuleService = null)
 {
     private const string ReferenceAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private readonly ClinicOptions _options = options?.Value ?? new ClinicOptions();
+    private readonly NotificationService _notificationService =
+        notificationService ?? new NotificationService(
+            emailService,
+            NullLogger<NotificationService>.Instance,
+            new NotificationPreferenceService(db, clock));
+    private readonly ServiceBookingRuleService _bookingRuleService =
+        bookingRuleService ?? new ServiceBookingRuleService(db, clock);
 
     public int PatientModifyCutoffHours => Math.Max(0, _options.PatientModifyCutoffHours);
     public int NoShowGracePeriodMinutes => Math.Max(0, _options.NoShowGracePeriodMinutes);
 
     public bool CanCheckIn(Appointment appointment, DateOnly? today = null) =>
+        !appointment.IsOnline &&
         appointment.Status == AppointmentStatus.Confirmed &&
         DateOnly.FromDateTime(appointment.StartTime) == (today ?? clock.Today);
 
     public bool CanStartConsultation(Appointment appointment) =>
-        appointment.Status == AppointmentStatus.Arrived;
+        appointment.IsOnline
+            ? appointment.Status == AppointmentStatus.Confirmed
+            : appointment.Status == AppointmentStatus.Arrived;
 
     public bool CanComplete(Appointment appointment) =>
         appointment.Status == AppointmentStatus.InConsultation;
@@ -164,6 +179,7 @@ public class AppointmentService(
                 .ThenInclude(p => p!.GuardianUser)
             .Include(a => a.Doctor)
             .Include(a => a.ClinicService)
+            .Include(a => a.PatientPackage)
             .Include(a => a.StatusHistory.OrderBy(h => h.ChangedAtUtc))
             .FirstOrDefaultAsync(a => a.Id == id);
 
@@ -171,7 +187,8 @@ public class AppointmentService(
         SlotBookingRequest request,
         bool isPatientActor = true,
         DateTime? now = null,
-        string? actor = null)
+        string? actor = null,
+        string? ruleOverrideReason = null)
     {
         var trimmedReason = request.Reason?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(trimmedReason))
@@ -186,7 +203,6 @@ public class AppointmentService(
 
         var referenceNow = now ?? clock.Now;
         var initialStatus = isPatientActor ? AppointmentStatus.Pending : AppointmentStatus.Confirmed;
-        var historyAction = isPatientActor ? "Requested" : "Booked";
         var actorLabel = NormalizeActor(actor, isPatientActor);
         var createdId = 0;
         var bookingRef = string.Empty;
@@ -195,6 +211,7 @@ public class AppointmentService(
         {
             var service = await db.ClinicServices
                 .AsNoTracking()
+                .Include(s => s.ServiceDoctors)
                 .FirstOrDefaultAsync(s => s.Id == request.ClinicServiceId);
             if (service is null)
             {
@@ -206,17 +223,13 @@ public class AppointmentService(
                 return new AppointmentResult(false, "Selected service is no longer active.");
             }
 
+            if (service.IsGroupService)
+            {
+                return new AppointmentResult(false, $"{service.Name} is a group service. Please book a seat in an existing group session.");
+            }
+
             var startTime = request.StartTime;
             var endTime = startTime.AddMinutes(service.DurationMinutes);
-
-            if (isPatientActor)
-            {
-                var windowError = availability.ValidateBookingWindow(startTime, referenceNow);
-                if (windowError is not null)
-                {
-                    return new AppointmentResult(false, windowError, IsConflict: true);
-                }
-            }
 
             var timeErrors = ClinicValidationService.ValidateAppointmentTimes(
                 startTime, endTime, requireFuture: true, now: referenceNow);
@@ -242,6 +255,21 @@ public class AppointmentService(
                 return new AppointmentResult(false, "Inactive doctors cannot receive new bookings.");
             }
 
+            var ruleEval = await _bookingRuleService.EvaluateAsync(
+                service,
+                request.DoctorId,
+                request.PatientId,
+                isPatientActor,
+                startTime: startTime,
+                globalMinimumNoticeMinutes: availability.MinimumNoticeMinutes,
+                globalBookingWindowDays: availability.BookingWindowDays,
+                now: referenceNow,
+                staffOverrideReason: isPatientActor ? null : ruleOverrideReason);
+            if (!ruleEval.IsAllowed)
+            {
+                return new AppointmentResult(false, ruleEval.Error);
+            }
+
             var scheduleError = await availability.ValidateDoctorScheduleAsync(
                 request.DoctorId, startTime, endTime);
             if (scheduleError is not null)
@@ -260,6 +288,50 @@ public class AppointmentService(
                 return new AppointmentResult(false, conflict, IsConflict: true);
             }
 
+            PatientPackage? reservedPackage = null;
+            if (request.PatientPackageId.HasValue)
+            {
+                var pkgRes = await PackageService.ReserveSessionInTransactionAsync(
+                    db,
+                    request.PatientPackageId.Value,
+                    request.PatientId,
+                    service.Id,
+                    DateOnly.FromDateTime(referenceNow));
+                if (!pkgRes.Success)
+                {
+                    return new AppointmentResult(false, pkgRes.Error, IsConflict: true);
+                }
+
+                reservedPackage = pkgRes.Package;
+            }
+
+            var isAutoConfirmed = isPatientActor && service.ApprovalMode == ServiceApprovalMode.AutoConfirm;
+            initialStatus = !isPatientActor || isAutoConfirmed
+                ? AppointmentStatus.Confirmed
+                : AppointmentStatus.Pending;
+
+            var historyAction = !isPatientActor
+                ? "Booked"
+                : isAutoConfirmed
+                    ? "Auto-Confirmed"
+                    : "Requested";
+
+            var historyNotes = !isPatientActor
+                ? "Booked and confirmed by clinic staff."
+                : isAutoConfirmed
+                    ? "Automatically confirmed according to service booking rules."
+                    : "Booking request submitted by patient; awaiting clinic confirmation.";
+
+            if (!isPatientActor && ruleEval.OverriddenRules is { Count: > 0 } && !string.IsNullOrWhiteSpace(ruleOverrideReason))
+            {
+                historyNotes = $"{historyNotes} Rule override ({string.Join(", ", ruleEval.OverriddenRules)}): {ruleOverrideReason.Trim()}";
+            }
+
+            if (reservedPackage is not null)
+            {
+                historyNotes = $"{historyNotes} 1 session reserved from package \"{reservedPackage.PackageName}\".";
+            }
+
             bookingRef = await GenerateUniqueBookingReferenceAsync();
             var nowUtc = clock.UtcNow;
 
@@ -269,10 +341,13 @@ public class AppointmentService(
                 PatientId = request.PatientId,
                 DoctorId = request.DoctorId,
                 ClinicServiceId = service.Id,
+                PatientPackageId = reservedPackage?.Id,
+                PackageSessionState = reservedPackage is not null ? PackageSessionState.Reserved : PackageSessionState.None,
                 StartTime = startTime,
                 EndTime = endTime,
                 Reason = trimmedReason,
                 Status = initialStatus,
+                IsOnline = service.Mode == ServiceMode.Online,
                 CreatedAt = nowUtc
             };
 
@@ -282,16 +357,18 @@ public class AppointmentService(
                 ToStatus = initialStatus,
                 Action = historyAction,
                 ChangedBy = actorLabel,
-                Notes = isPatientActor
-                    ? "Booking request submitted by patient; awaiting clinic confirmation."
-                    : "Booked and confirmed by clinic staff.",
+                Notes = historyNotes,
                 ChangedAtUtc = nowUtc
             });
 
             db.Appointments.Add(appointment);
             await db.SaveChangesAsync();
             createdId = appointment.Id;
-            return new AppointmentResult(true, AppointmentId: createdId, BookingReference: bookingRef);
+            return new AppointmentResult(
+                true,
+                AppointmentId: createdId,
+                BookingReference: bookingRef,
+                ResultingStatus: initialStatus);
         });
 
         if (!result.Success)
@@ -299,7 +376,9 @@ public class AppointmentService(
             return result;
         }
 
-        var emailEvent = isPatientActor ? "requested" : "confirmed";
+        var emailEvent = initialStatus == AppointmentStatus.Confirmed
+            ? NotificationEventType.AppointmentConfirmed
+            : NotificationEventType.AppointmentRequested;
         var warning = await TrySendNotificationAsync(createdId, emailEvent);
         return result with { Warning = warning };
     }
@@ -307,17 +386,18 @@ public class AppointmentService(
     public async Task<AppointmentResult> CreateAsync(
         Appointment appointment,
         bool isPatientActor = false,
-        string? actor = null)
+        string? actor = null,
+        string? ruleOverrideReason = null)
     {
+        var referenceNow = clock.Now;
         var timeErrors = ClinicValidationService.ValidateAppointmentTimes(
-            appointment.StartTime, appointment.EndTime, clock, requireFuture: true);
+            appointment.StartTime, appointment.EndTime, requireFuture: true, now: referenceNow);
         if (timeErrors.Count > 0)
         {
             return new AppointmentResult(false, string.Join(" ", timeErrors));
         }
 
         var initialStatus = isPatientActor ? AppointmentStatus.Pending : AppointmentStatus.Confirmed;
-        var historyAction = isPatientActor ? "Requested" : "Booked";
         var actorLabel = NormalizeActor(actor, isPatientActor);
 
         var result = await ExecuteInWriteTransactionAsync(async () =>
@@ -339,9 +419,13 @@ public class AppointmentService(
                 return new AppointmentResult(false, "Inactive doctors cannot receive new bookings.");
             }
 
+            ClinicService? service = null;
+            ServiceRuleEvaluation? ruleEval = null;
             if (appointment.ClinicServiceId.HasValue)
             {
-                var service = await db.ClinicServices.AsNoTracking()
+                service = await db.ClinicServices
+                    .AsNoTracking()
+                    .Include(s => s.ServiceDoctors)
                     .FirstOrDefaultAsync(s => s.Id == appointment.ClinicServiceId.Value);
                 if (service is null)
                 {
@@ -351,6 +435,26 @@ public class AppointmentService(
                 if (!service.IsActive)
                 {
                     return new AppointmentResult(false, "Inactive services cannot be used for new bookings.");
+                }
+
+                if (service.IsGroupService)
+                {
+                    return new AppointmentResult(false, $"{service.Name} is a group service. Create or book a seat in a group session instead.");
+                }
+
+                ruleEval = await _bookingRuleService.EvaluateAsync(
+                    service,
+                    appointment.DoctorId,
+                    appointment.PatientId,
+                    isPatientActor,
+                    startTime: appointment.StartTime,
+                    globalMinimumNoticeMinutes: availability.MinimumNoticeMinutes,
+                    globalBookingWindowDays: availability.BookingWindowDays,
+                    now: referenceNow,
+                    staffOverrideReason: isPatientActor ? null : ruleOverrideReason);
+                if (!ruleEval.IsAllowed)
+                {
+                    return new AppointmentResult(false, ruleEval.Error);
                 }
             }
 
@@ -374,9 +478,55 @@ public class AppointmentService(
                 return new AppointmentResult(false, conflict, IsConflict: true);
             }
 
+            PatientPackage? reservedPackage = null;
+            if (appointment.PatientPackageId.HasValue)
+            {
+                var pkgRes = await PackageService.ReserveSessionInTransactionAsync(
+                    db,
+                    appointment.PatientPackageId.Value,
+                    appointment.PatientId,
+                    appointment.ClinicServiceId,
+                    DateOnly.FromDateTime(referenceNow));
+                if (!pkgRes.Success)
+                {
+                    return new AppointmentResult(false, pkgRes.Error, IsConflict: true);
+                }
+
+                reservedPackage = pkgRes.Package;
+            }
+
+            var isAutoConfirmed = isPatientActor && service?.ApprovalMode == ServiceApprovalMode.AutoConfirm;
+            initialStatus = !isPatientActor || isAutoConfirmed
+                ? AppointmentStatus.Confirmed
+                : AppointmentStatus.Pending;
+
+            var historyAction = !isPatientActor
+                ? "Booked"
+                : isAutoConfirmed
+                    ? "Auto-Confirmed"
+                    : "Requested";
+
+            var historyNotes = !isPatientActor
+                ? "Booked and confirmed by clinic staff."
+                : isAutoConfirmed
+                    ? "Automatically confirmed according to service booking rules."
+                    : "Booking request submitted by patient; awaiting clinic confirmation.";
+
+            if (!isPatientActor && ruleEval?.OverriddenRules is { Count: > 0 } && !string.IsNullOrWhiteSpace(ruleOverrideReason))
+            {
+                historyNotes = $"{historyNotes} Rule override ({string.Join(", ", ruleEval.OverriddenRules)}): {ruleOverrideReason.Trim()}";
+            }
+
+            if (reservedPackage is not null)
+            {
+                appointment.PackageSessionState = PackageSessionState.Reserved;
+                historyNotes = $"{historyNotes} 1 session reserved from package \"{reservedPackage.PackageName}\".";
+            }
+
             var nowUtc = clock.UtcNow;
             appointment.BookingReference = await GenerateUniqueBookingReferenceAsync();
             appointment.Status = initialStatus;
+            appointment.IsOnline = service?.Mode == ServiceMode.Online;
             appointment.CreatedAt = nowUtc;
             appointment.StatusHistory.Add(new AppointmentStatusHistory
             {
@@ -384,15 +534,17 @@ public class AppointmentService(
                 ToStatus = initialStatus,
                 Action = historyAction,
                 ChangedBy = actorLabel,
-                Notes = isPatientActor
-                    ? "Booking request submitted by patient; awaiting clinic confirmation."
-                    : "Booked and confirmed by clinic staff.",
+                Notes = historyNotes,
                 ChangedAtUtc = nowUtc
             });
 
             db.Appointments.Add(appointment);
             await db.SaveChangesAsync();
-            return new AppointmentResult(true, AppointmentId: appointment.Id, BookingReference: appointment.BookingReference);
+            return new AppointmentResult(
+                true,
+                AppointmentId: appointment.Id,
+                BookingReference: appointment.BookingReference,
+                ResultingStatus: initialStatus);
         });
 
         if (!result.Success)
@@ -400,7 +552,9 @@ public class AppointmentService(
             return result;
         }
 
-        var emailEvent = isPatientActor ? "requested" : "confirmed";
+        var emailEvent = initialStatus == AppointmentStatus.Confirmed
+            ? NotificationEventType.AppointmentConfirmed
+            : NotificationEventType.AppointmentRequested;
         var warning = await TrySendNotificationAsync(appointment.Id, emailEvent);
         return result with { Warning = warning };
     }
@@ -433,7 +587,7 @@ public class AppointmentService(
 
         await db.SaveChangesAsync();
 
-        var warning = await TrySendNotificationAsync(id, "confirmed");
+        var warning = await TrySendNotificationAsync(id, NotificationEventType.AppointmentConfirmed);
         return new AppointmentResult(true, Warning: warning, AppointmentId: id, BookingReference: existing.BookingReference);
     }
 
@@ -463,6 +617,8 @@ public class AppointmentService(
 
         var previous = existing.Status;
         existing.Status = AppointmentStatus.Cancelled;
+        var released = await PackageService.ReleaseReservedSessionAsync(db, existing);
+        var declineNotes = released ? $"{trimmedReason} Reserved package session released." : trimmedReason;
         db.AppointmentStatusHistories.Add(new AppointmentStatusHistory
         {
             AppointmentId = existing.Id,
@@ -470,13 +626,13 @@ public class AppointmentService(
             ToStatus = AppointmentStatus.Cancelled,
             Action = "Declined",
             ChangedBy = NormalizeActor(actor, isPatientActor: false),
-            Notes = trimmedReason,
+            Notes = declineNotes,
             ChangedAtUtc = clock.UtcNow
         });
 
         await db.SaveChangesAsync();
 
-        var warning = await TrySendNotificationAsync(id, "declined", extraNote: trimmedReason);
+        var warning = await TrySendNotificationAsync(id, NotificationEventType.AppointmentDeclined, extraNote: trimmedReason);
         if (waitlistService is not null)
         {
             await waitlistService.NotifyMatchingEntriesForFreedSlotAsync(
@@ -503,6 +659,11 @@ public class AppointmentService(
             if (!existing.Status.IsActive())
             {
                 return new AppointmentResult(false, "Only pending or confirmed appointments can be edited.");
+            }
+
+            if (existing.GroupSessionId.HasValue)
+            {
+                return new AppointmentResult(false, "Group session seats follow the session's schedule and cannot be edited individually.");
             }
 
             timeChanged = existing.StartTime != appointment.StartTime || existing.EndTime != appointment.EndTime;
@@ -575,6 +736,19 @@ public class AppointmentService(
             existing.StartTime = appointment.StartTime;
             existing.EndTime = appointment.EndTime;
             existing.Reason = appointment.Reason;
+            if (appointment.ClinicServiceId.HasValue)
+            {
+                var updatedSvc = await db.ClinicServices.AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.Id == appointment.ClinicServiceId.Value);
+                if (updatedSvc is not null)
+                {
+                    existing.IsOnline = updatedSvc.Mode == ServiceMode.Online;
+                    if (!existing.IsOnline)
+                    {
+                        existing.MeetingLink = null;
+                    }
+                }
+            }
 
             if (timeChanged)
             {
@@ -600,7 +774,7 @@ public class AppointmentService(
             return result;
         }
 
-        var warning = await TrySendNotificationAsync(appointment.Id, "rescheduled");
+        var warning = await TrySendNotificationAsync(appointment.Id, NotificationEventType.AppointmentRescheduledByClinic);
         return result with { Warning = warning };
     }
 
@@ -631,6 +805,11 @@ public class AppointmentService(
             if (!existing.Status.IsActive())
             {
                 return new AppointmentResult(false, "Only pending or confirmed appointments can be rescheduled.");
+            }
+
+            if (existing.GroupSessionId.HasValue)
+            {
+                return new AppointmentResult(false, "Group session seats follow the session's fixed time and cannot be rescheduled individually.");
             }
 
             if (isPatientActor)
@@ -695,7 +874,9 @@ public class AppointmentService(
             return result;
         }
 
-        var warning = await TrySendNotificationAsync(id, "rescheduled");
+        var warning = await TrySendNotificationAsync(
+            id,
+            isPatientActor ? NotificationEventType.AppointmentRescheduledByPatient : NotificationEventType.AppointmentRescheduledByClinic);
         return result with { Warning = warning };
     }
 
@@ -721,6 +902,11 @@ public class AppointmentService(
             if (!existing.Status.IsActive())
             {
                 return new AppointmentResult(false, "Only pending or confirmed appointments can be rescheduled.");
+            }
+
+            if (existing.GroupSessionId.HasValue)
+            {
+                return new AppointmentResult(false, "Group session seats follow the session's fixed time and cannot be rescheduled individually.");
             }
 
             if (isPatientActor)
@@ -803,7 +989,9 @@ public class AppointmentService(
             return result;
         }
 
-        var warning = await TrySendNotificationAsync(id, "rescheduled");
+        var warning = await TrySendNotificationAsync(
+            id,
+            isPatientActor ? NotificationEventType.AppointmentRescheduledByPatient : NotificationEventType.AppointmentRescheduledByClinic);
         return result with { Warning = warning };
     }
 
@@ -838,6 +1026,9 @@ public class AppointmentService(
         var previous = existing.Status;
         existing.Status = AppointmentStatus.Cancelled;
         var trimmedReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        var released = await PackageService.ReleaseReservedSessionAsync(db, existing);
+        var baseCancelNote = trimmedReason ?? (isPatientActor ? "Cancelled by patient." : "Cancelled by clinic staff.");
+        var cancelNote = released ? $"{baseCancelNote} Reserved package session released." : baseCancelNote;
         db.AppointmentStatusHistories.Add(new AppointmentStatusHistory
         {
             AppointmentId = existing.Id,
@@ -845,13 +1036,16 @@ public class AppointmentService(
             ToStatus = AppointmentStatus.Cancelled,
             Action = "Cancelled",
             ChangedBy = NormalizeActor(actor, isPatientActor),
-            Notes = trimmedReason ?? (isPatientActor ? "Cancelled by patient." : "Cancelled by clinic staff."),
+            Notes = cancelNote,
             ChangedAtUtc = clock.UtcNow
         });
 
         await db.SaveChangesAsync();
 
-        var warning = await TrySendNotificationAsync(id, "cancelled", extraNote: trimmedReason);
+        var warning = await TrySendNotificationAsync(
+            id,
+            isPatientActor ? NotificationEventType.AppointmentCancelledByPatient : NotificationEventType.AppointmentCancelledByClinic,
+            extraNote: trimmedReason);
         if (waitlistService is not null)
         {
             await waitlistService.NotifyMatchingEntriesForFreedSlotAsync(
@@ -878,6 +1072,11 @@ public class AppointmentService(
             if (existing.Status != AppointmentStatus.Confirmed)
             {
                 return new AppointmentResult(false, "Only confirmed appointments can be checked in.");
+            }
+
+            if (existing.IsOnline)
+            {
+                return new AppointmentResult(false, "Online appointments do not use the physical waiting queue. Start the consultation directly when ready.");
             }
 
             if (DateOnly.FromDateTime(existing.StartTime) != today)
@@ -933,11 +1132,17 @@ public class AppointmentService(
             return new AppointmentResult(false, "Appointment not found.");
         }
 
-        if (existing.Status != AppointmentStatus.Arrived)
+        var expectedStatus = existing.IsOnline ? AppointmentStatus.Confirmed : AppointmentStatus.Arrived;
+        if (existing.Status != expectedStatus)
         {
-            return new AppointmentResult(false, "Only arrived patients can be moved to In Consultation.");
+            return new AppointmentResult(
+                false,
+                existing.IsOnline
+                    ? "Only confirmed online appointments can be moved to In Consultation."
+                    : "Only arrived patients can be moved to In Consultation.");
         }
 
+        var previousStatus = existing.Status;
         var utcNow = clock.UtcNow;
         existing.Status = AppointmentStatus.InConsultation;
         existing.ConsultationStartedAtUtc = utcNow;
@@ -945,17 +1150,24 @@ public class AppointmentService(
         db.AppointmentStatusHistories.Add(new AppointmentStatusHistory
         {
             AppointmentId = existing.Id,
-            FromStatus = AppointmentStatus.Arrived,
+            FromStatus = previousStatus,
             ToStatus = AppointmentStatus.InConsultation,
             Action = "Consultation Started",
             ChangedBy = NormalizeActor(actor, isPatientActor: false),
-            Notes = existing.QueueNumber.HasValue
-                ? $"Consultation started (Queue #{existing.QueueNumber})."
-                : "Consultation started.",
+            Notes = existing.IsOnline
+                ? "Online consultation started."
+                : existing.QueueNumber.HasValue
+                    ? $"Consultation started (Queue #{existing.QueueNumber})."
+                    : "Consultation started.",
             ChangedAtUtc = utcNow
         });
 
         await db.SaveChangesAsync();
+
+        if (existing.IsOnline)
+        {
+            return new AppointmentResult(true, AppointmentId: existing.Id, BookingReference: existing.BookingReference);
+        }
 
         var queueDate = existing.QueueDate ?? DateOnly.FromDateTime(existing.StartTime);
         var warning = await TryNotifyNextInLineAsync(existing.DoctorId, queueDate);
@@ -975,7 +1187,10 @@ public class AppointmentService(
             return (false, "Only appointments currently in consultation can be marked as completed.");
         }
 
+        var utcNow = clock.UtcNow;
         existing.Status = AppointmentStatus.Completed;
+        existing.CompletedAtUtc = utcNow;
+        var consumed = await PackageService.ConsumeReservedSessionAsync(db, existing);
         db.AppointmentStatusHistories.Add(new AppointmentStatusHistory
         {
             AppointmentId = existing.Id,
@@ -983,11 +1198,15 @@ public class AppointmentService(
             ToStatus = AppointmentStatus.Completed,
             Action = "Completed",
             ChangedBy = NormalizeActor(actor, isPatientActor: false),
-            Notes = "Marked as completed.",
-            ChangedAtUtc = clock.UtcNow
+            Notes = consumed ? "Marked as completed. 1 package session consumed." : "Marked as completed.",
+            ChangedAtUtc = utcNow
         });
 
         await db.SaveChangesAsync();
+
+        // Notification failure must never block marking a visit completed.
+        await TrySendFeedbackRequestAsync(existing.Id);
+
         return (true, null);
     }
 
@@ -1013,6 +1232,23 @@ public class AppointmentService(
         }
 
         existing.Status = AppointmentStatus.NoShow;
+        var baseNoShowNote = string.IsNullOrWhiteSpace(notes) ? "Patient did not attend the appointment." : notes.Trim();
+        string noShowPkgSuffix = string.Empty;
+        if (existing.PatientPackageId.HasValue && existing.PackageSessionState == PackageSessionState.Reserved)
+        {
+            if (_options.ConsumePackageSessionOnNoShow)
+            {
+                if (await PackageService.ConsumeReservedSessionAsync(db, existing))
+                {
+                    noShowPkgSuffix = " 1 package session consumed per no-show policy.";
+                }
+            }
+            else if (await PackageService.ReleaseReservedSessionAsync(db, existing))
+            {
+                noShowPkgSuffix = " Reserved package session released.";
+            }
+        }
+
         db.AppointmentStatusHistories.Add(new AppointmentStatusHistory
         {
             AppointmentId = existing.Id,
@@ -1020,7 +1256,7 @@ public class AppointmentService(
             ToStatus = AppointmentStatus.NoShow,
             Action = "No-Show",
             ChangedBy = NormalizeActor(actor, isPatientActor: false),
-            Notes = string.IsNullOrWhiteSpace(notes) ? "Patient did not attend the appointment." : notes.Trim(),
+            Notes = baseNoShowNote + noShowPkgSuffix,
             ChangedAtUtc = clock.UtcNow
         });
 
@@ -1075,22 +1311,28 @@ public class AppointmentService(
             ClinicBooking
             """;
 
-        try
+        var recipientEmail = PatientService.ResolveNotificationEmail(nextWaiting.Patient);
+        var recipientUserId = PatientService.ResolveNotificationUserId(nextWaiting.Patient);
+        var sendResult = await _notificationService.SendEmailAsync(
+            NotificationEventType.QueueNextInLine,
+            recipientUserId,
+            recipientEmail,
+            patientName,
+            subject,
+            body);
+
+        if (sendResult.Sent || sendResult.SkippedByPreference)
         {
-            var recipientEmail = PatientService.ResolveNotificationEmail(nextWaiting.Patient);
-            await emailService.SendAsync(recipientEmail, patientName, subject, body);
             nextWaiting.NextInLineNotifiedAtUtc = clock.UtcNow;
             await db.SaveChangesAsync();
             return null;
         }
-        catch (Exception ex)
-        {
-            logger.LogError(
-                ex,
-                "Failed to send next-in-line notification for appointment {AppointmentId}",
-                nextWaiting.Id);
-            return "Status updated, but the next-in-line notification email could not be sent.";
-        }
+
+        logger.LogError(
+            "Failed to send next-in-line notification for appointment {AppointmentId}: {Error}",
+            nextWaiting.Id,
+            sendResult.Error);
+        return "Status updated, but the next-in-line notification email could not be sent.";
     }
 
     private string? ValidatePatientModifyCutoff(DateTime appointmentStartTime, DateTime referenceNow, string verb)
@@ -1131,7 +1373,53 @@ public class AppointmentService(
             ? (isPatientActor ? Roles.Patient : Roles.Staff)
             : actor.Trim();
 
-    private async Task<string?> TrySendNotificationAsync(int appointmentId, string action, string? extraNote = null)
+    private async Task TrySendFeedbackRequestAsync(int appointmentId)
+    {
+        var appointment = await GetByIdAsync(appointmentId);
+        if (appointment?.Patient is null || appointment.Doctor is null)
+        {
+            return;
+        }
+
+        var patientName = $"{appointment.Patient.FirstName} {appointment.Patient.LastName}";
+        var refSuffix = string.IsNullOrWhiteSpace(appointment.BookingReference)
+            ? string.Empty
+            : $" ({appointment.BookingReference})";
+        var recipientEmail = PatientService.ResolveNotificationEmail(appointment.Patient);
+        var recipientUserId = PatientService.ResolveNotificationUserId(appointment.Patient);
+        var subject = $"ClinicBooking: Share Feedback on Your Visit{refSuffix}";
+        var serviceLine = appointment.ClinicService is not null
+            ? $"Service: {appointment.ClinicService.Name}\n"
+            : string.Empty;
+
+        var body = $"""
+            Hello {patientName},
+
+            Thank you for visiting {appointment.Doctor.FullName} ({appointment.Doctor.Specialization}).
+            Your appointment has been marked as completed.
+
+            Reference: {appointment.BookingReference}
+            {serviceLine}Visit Date: {appointment.StartTime:yyyy-MM-dd HH:mm} ({clock.TimeZoneId})
+
+            Sign in to ClinicBooking and open this appointment within {FeedbackService.FeedbackWindowDays} days to rate your experience and leave an optional comment.
+
+            Thank you,
+            ClinicBooking
+            """;
+
+        await _notificationService.SendEmailAsync(
+            NotificationEventType.FeedbackRequest,
+            recipientUserId,
+            recipientEmail,
+            patientName,
+            subject,
+            body);
+    }
+
+    private async Task<string?> TrySendNotificationAsync(
+        int appointmentId,
+        NotificationEventType eventType,
+        string? extraNote = null)
     {
         var appointment = await GetByIdAsync(appointmentId);
         if (appointment?.Patient is null || appointment.Doctor is null)
@@ -1144,34 +1432,50 @@ public class AppointmentService(
             ? string.Empty
             : $" ({appointment.BookingReference})";
 
-        var subject = action switch
+        var actionLabel = eventType switch
         {
-            "requested" => $"ClinicBooking: Appointment Request Received{refSuffix}",
-            "confirmed" => $"ClinicBooking: Appointment Confirmed{refSuffix}",
-            "declined" => $"ClinicBooking: Appointment Request Declined{refSuffix}",
-            "rescheduled" => $"ClinicBooking: Appointment Rescheduled{refSuffix}",
-            "cancelled" => $"ClinicBooking: Appointment Cancelled{refSuffix}",
+            NotificationEventType.AppointmentRequested => "requested",
+            NotificationEventType.AppointmentConfirmed => "confirmed",
+            NotificationEventType.AppointmentDeclined => "declined",
+            NotificationEventType.AppointmentRescheduledByClinic or NotificationEventType.AppointmentRescheduledByPatient => "rescheduled",
+            NotificationEventType.AppointmentCancelledByClinic or NotificationEventType.AppointmentCancelledByPatient => "cancelled",
+            _ => "update"
+        };
+
+        var subject = eventType switch
+        {
+            NotificationEventType.AppointmentRequested => $"ClinicBooking: Appointment Request Received{refSuffix}",
+            NotificationEventType.AppointmentConfirmed => $"ClinicBooking: Appointment Confirmed{refSuffix}",
+            NotificationEventType.AppointmentDeclined => $"ClinicBooking: Appointment Request Declined{refSuffix}",
+            NotificationEventType.AppointmentRescheduledByClinic or NotificationEventType.AppointmentRescheduledByPatient => $"ClinicBooking: Appointment Rescheduled{refSuffix}",
+            NotificationEventType.AppointmentCancelledByClinic or NotificationEventType.AppointmentCancelledByPatient => $"ClinicBooking: Appointment Cancelled{refSuffix}",
             _ => $"ClinicBooking: Appointment Update{refSuffix}"
         };
 
-        var intro = action switch
+        var intro = eventType switch
         {
-            "requested" => "We have received your appointment request. Your slot is reserved while clinic staff review and confirm it.",
-            "confirmed" => "Your clinic appointment has been confirmed.",
-            "declined" => "Unfortunately, your appointment request could not be confirmed and has been declined.",
-            "rescheduled" => appointment.Status == AppointmentStatus.Pending
+            NotificationEventType.AppointmentRequested => "We have received your appointment request. Your slot is reserved while clinic staff review and confirm it.",
+            NotificationEventType.AppointmentConfirmed => "Your clinic appointment has been confirmed.",
+            NotificationEventType.AppointmentDeclined => "Unfortunately, your appointment request could not be confirmed and has been declined.",
+            NotificationEventType.AppointmentRescheduledByClinic or NotificationEventType.AppointmentRescheduledByPatient => appointment.Status == AppointmentStatus.Pending
                 ? "Your clinic appointment has been rescheduled and is now pending clinic confirmation."
                 : "Your clinic appointment has been rescheduled.",
-            "cancelled" => "Your clinic appointment has been cancelled.",
-            _ => $"Your clinic appointment has been {action}."
+            NotificationEventType.AppointmentCancelledByClinic or NotificationEventType.AppointmentCancelledByPatient => "Your clinic appointment has been cancelled.",
+            _ => $"Your clinic appointment has been {actionLabel}."
         };
 
         var serviceLine = appointment.ClinicService is not null
             ? $"Service: {appointment.ClinicService.Name} ({appointment.ClinicService.DurationMinutes} min)\n"
             : string.Empty;
 
+        var telehealthLine = appointment.IsOnline
+            ? !string.IsNullOrWhiteSpace(appointment.MeetingLink)
+                ? $"Visit Mode: Online\nMeeting Link: {appointment.MeetingLink}\n"
+                : $"Visit Mode: Online\nMeeting Link: {TelehealthService.MissingLinkMessage}.\n"
+            : string.Empty;
+
         var noteLine = !string.IsNullOrWhiteSpace(extraNote)
-            ? action == "declined"
+            ? eventType == NotificationEventType.AppointmentDeclined
                 ? $"Decline Reason: {extraNote}\n"
                 : $"Note: {extraNote}\n"
             : string.Empty;
@@ -1184,7 +1488,7 @@ public class AppointmentService(
             Patient: {patientName}
             Reference: {appointment.BookingReference}
             Doctor: {appointment.Doctor.FullName} ({appointment.Doctor.Specialization})
-            {serviceLine}Date & Time: {appointment.StartTime:yyyy-MM-dd HH:mm} - {appointment.EndTime:HH:mm} ({clock.TimeZoneId})
+            {serviceLine}{telehealthLine}Date & Time: {appointment.StartTime:yyyy-MM-dd HH:mm} - {appointment.EndTime:HH:mm} ({clock.TimeZoneId})
             Reason: {appointment.Reason}
             Status: {appointment.Status.ToDisplayName()}
             {noteLine}
@@ -1192,17 +1496,27 @@ public class AppointmentService(
             ClinicBooking
             """;
 
-        try
+        var recipientEmail = PatientService.ResolveNotificationEmail(appointment.Patient);
+        var recipientUserId = PatientService.ResolveNotificationUserId(appointment.Patient);
+        var sendResult = await _notificationService.SendEmailAsync(
+            eventType,
+            recipientUserId,
+            recipientEmail,
+            patientName,
+            subject,
+            body);
+
+        if (sendResult.Sent || sendResult.SkippedByPreference)
         {
-            var recipientEmail = PatientService.ResolveNotificationEmail(appointment.Patient);
-            await emailService.SendAsync(recipientEmail, patientName, subject, body);
             return null;
         }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Failed to send {Action} email for appointment {AppointmentId}", action, appointmentId);
-            return $"The appointment was saved, but the {action} email notification could not be sent.";
-        }
+
+        logger.LogError(
+            "Failed to send {Action} email for appointment {AppointmentId}: {Error}",
+            actionLabel,
+            appointmentId,
+            sendResult.Error);
+        return $"The appointment was saved, but the {actionLabel} email notification could not be sent.";
     }
 
     private async Task<AppointmentResult> ExecuteInWriteTransactionAsync(Func<Task<AppointmentResult>> action)

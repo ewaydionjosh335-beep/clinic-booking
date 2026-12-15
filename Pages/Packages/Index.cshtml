@@ -1,0 +1,237 @@
+@page
+@using ClinicBooking.Services
+@model ClinicBooking.Pages.Packages.IndexModel
+@{
+    ViewData["Title"] = "Patient Packages";
+}
+
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">Patient Packages</h1>
+        <p class="cb-page-subtitle">Assign multi-session packages after offline clinic payment and track remaining sessions.</p>
+    </div>
+    @if (Model.IsAdmin)
+    {
+        <div class="page-actions">
+            <a asp-page="./Templates" class="btn btn-primary">Manage Templates</a>
+        </div>
+    }
+</div>
+
+<section class="cb-form-card mb-4" aria-labelledby="assign-package-heading">
+    <h2 id="assign-package-heading" class="cb-section-title mb-2">Assign Package (Offline Payment)</h2>
+    <p class="text-muted small mb-3">
+        Packages belong to a single patient record and are not shared with dependents. Confirm offline payment before assigning.
+    </p>
+
+    @if (Model.ActiveTemplates.Count == 0)
+    {
+        <div class="cb-empty-inline">
+            No active package templates exist yet.
+            @if (Model.IsAdmin)
+            {
+                <a asp-page="./CreateTemplate" class="ms-1">Create a package template</a>
+            }
+        </div>
+    }
+    else
+    {
+        <form method="post" asp-page-handler="Assign" asp-route-PatientId="@Model.PatientId" asp-route-Status="@Model.Status" class="row g-3 align-items-end">
+            <div class="col-12 col-md-5">
+                <label asp-for="AssignInput.PatientId" class="form-label">Patient Record</label>
+                <select asp-for="AssignInput.PatientId" asp-items="Model.PatientOptions" class="form-select" required>
+                    <option value="">-- Select Patient --</option>
+                </select>
+            </div>
+
+            <div class="col-12 col-md-5">
+                <label asp-for="AssignInput.TemplateId" class="form-label">Package Template</label>
+                <select asp-for="AssignInput.TemplateId" asp-items="Model.TemplateOptions" class="form-select" required>
+                    <option value="">-- Select Package --</option>
+                </select>
+            </div>
+
+            <div class="col-12 col-md-2">
+                <button type="submit" class="btn btn-primary w-100">Assign</button>
+            </div>
+
+            <div class="col-12">
+                <div class="form-check cb-filter-check">
+                    <input asp-for="AssignInput.OfflinePaymentConfirmed" class="form-check-input" required />
+                    <label asp-for="AssignInput.OfflinePaymentConfirmed" class="form-check-label">
+                        Clinic received offline payment for this package
+                    </label>
+                </div>
+            </div>
+        </form>
+    }
+</section>
+
+<div class="cb-filter-card">
+    <form method="get" class="row g-3 align-items-end">
+        <div class="col-12 col-md-5">
+            <label asp-for="PatientId" class="form-label">Filter by Patient</label>
+            <select asp-for="PatientId" asp-items="Model.PatientOptions" class="form-select">
+                <option value="">All patients</option>
+            </select>
+        </div>
+
+        <div class="col-12 col-md-4">
+            <label asp-for="Status" class="form-label">Status</label>
+            <select asp-for="Status" class="form-select">
+                <option value="all">All statuses</option>
+                <option value="active">Active</option>
+                <option value="exhausted">Exhausted</option>
+                <option value="expired">Expired</option>
+                <option value="cancelled">Cancelled</option>
+            </select>
+        </div>
+
+        <div class="col-12 col-md-auto">
+            <div class="form-actions">
+                <button type="submit" class="btn btn-outline-primary">Filter</button>
+                @if (Model.HasActiveFilters)
+                {
+                    <a asp-page="./Index" class="btn btn-outline-secondary">Clear</a>
+                }
+            </div>
+        </div>
+    </form>
+</div>
+
+@if (Model.AssignedPackages.Count == 0)
+{
+    <div class="cb-empty-state">
+        <h2 class="cb-empty-title">No assigned packages found</h2>
+        <p class="cb-empty-copy">Assigned patient packages will appear here with session usage, expiry dates, and audit details.</p>
+    </div>
+}
+else
+{
+    <div class="d-flex flex-column gap-3">
+        @foreach (var pkg in Model.AssignedPackages)
+        {
+            var statusLabel = PackageService.GetStatusLabel(pkg, Model.ClinicToday);
+            var badgeClass = statusLabel switch
+            {
+                "Active" => "cb-status-confirmed",
+                "Exhausted" => "cb-status-pending",
+                "Expired" => "cb-status-cancelled",
+                _ => "cb-status-noshow"
+            };
+            var reasonInputId = $"cancel-pkg-reason-{pkg.Id}";
+
+            <article class="cb-detail-card">
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                    <div>
+                        <h2 class="cb-section-title mb-1">@pkg.PackageName</h2>
+                        <div class="text-muted small">
+                            Patient: <strong>@pkg.Patient?.FirstName @pkg.Patient?.LastName</strong>
+                            @if (pkg.Patient?.IsDependent == true)
+                            {
+                                <span class="badge bg-info ms-1">@(pkg.Patient.Relationship ?? "Dependent")</span>
+                            }
+                        </div>
+                    </div>
+                    <span class="cb-status-badge @badgeClass">
+                        <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="8" cy="8" r="6" />
+                            @if (statusLabel == "Active")
+                            {
+                                <path d="m5.5 8 1.7 1.7 3.3-3.4" />
+                            }
+                            else if (statusLabel == "Cancelled")
+                            {
+                                <path d="m5.8 5.8 4.4 4.4M10.2 5.8l-4.4 4.4" />
+                            }
+                            else
+                            {
+                                <path d="M5.5 8h5" />
+                            }
+                        </svg>
+                        @statusLabel
+                    </span>
+                </div>
+
+                <dl class="cb-detail-grid">
+                    <div class="cb-detail-item">
+                        <dt class="cb-detail-label">Sessions</dt>
+                        <dd class="cb-detail-value cb-tabular-nums">
+                            <strong>@pkg.RemainingSessions</strong> remaining of @pkg.TotalSessions
+                            <span class="cb-detail-sub">@pkg.ReservedSessions reserved &middot; @pkg.ConsumedSessions used</span>
+                        </dd>
+                    </div>
+
+                    <div class="cb-detail-item">
+                        <dt class="cb-detail-label">Validity</dt>
+                        <dd class="cb-detail-value cb-tabular-nums">
+                            Expires @pkg.ExpiresOn.ToString("yyyy-MM-dd")
+                            <span class="cb-detail-sub">Assigned @pkg.AssignedDate.ToString("yyyy-MM-dd")</span>
+                        </dd>
+                    </div>
+
+                    <div class="cb-detail-item">
+                        <dt class="cb-detail-label">Assigned By</dt>
+                        <dd class="cb-detail-value">
+                            @pkg.AssignedBy
+                            <span class="cb-detail-sub cb-tabular-nums">@Model.ToClinicTime(pkg.AssignedAtUtc).ToString("yyyy-MM-dd HH:mm") (@Model.ClinicTimeZoneId)</span>
+                        </dd>
+                    </div>
+
+                    <div class="cb-detail-item">
+                        <dt class="cb-detail-label">Covered Services</dt>
+                        <dd class="cb-detail-value">
+                            <div class="cb-chip-list">
+                                @if (pkg.PackageTemplate is not null)
+                                {
+                                    @foreach (var cs in pkg.PackageTemplate.CoveredServices.OrderBy(c => c.ClinicService?.Name))
+                                    {
+                                        <span class="cb-chip">@(cs.ClinicService?.Name ?? $"Service #{cs.ClinicServiceId}")</span>
+                                    }
+                                }
+                            </div>
+                        </dd>
+                    </div>
+                </dl>
+
+                @if (pkg.IsCancelled && !string.IsNullOrWhiteSpace(pkg.CancellationReason))
+                {
+                    <div class="cb-moderation-note mt-3">
+                        <strong>Cancelled by @pkg.CancelledBy</strong>
+                        @if (pkg.CancelledAtUtc.HasValue)
+                        {
+                            <span>on @Model.ToClinicTime(pkg.CancelledAtUtc.Value).ToString("yyyy-MM-dd HH:mm")</span>
+                        }
+                        — @pkg.CancellationReason
+                    </div>
+                }
+
+                @if (Model.IsAdmin && !pkg.IsCancelled)
+                {
+                    <form method="post"
+                          asp-page-handler="Cancel"
+                          asp-route-id="@pkg.Id"
+                          asp-route-PatientId="@Model.PatientId"
+                          asp-route-Status="@Model.Status"
+                          class="row g-2 align-items-end mt-3 pt-3 border-top">
+                        <div class="col-12 col-md-8 col-lg-9">
+                            <label for="@reasonInputId" class="form-label small">Cancel package reason (Admin only)</label>
+                            <input id="@reasonInputId"
+                                   name="CancellationReason"
+                                   class="form-control"
+                                   required
+                                   maxlength="@PackageService.MaxCancellationReasonLength"
+                                   placeholder="e.g., Patient requested refund / duplicate assignment" />
+                        </div>
+                        <div class="col-12 col-md-4 col-lg-3">
+                            <button type="submit" class="btn btn-outline-danger w-100"
+                                    onclick="return confirm('Cancel this assigned patient package?');">
+                                Cancel Package
+                            </button>
+                        </div>
+                    </form>
+                }
+            </article>
+        }
+    </div>
+}

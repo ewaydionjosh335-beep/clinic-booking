@@ -17,13 +17,19 @@ public class CreateModel(
     DoctorService doctorService,
     ClinicServiceCatalog serviceCatalog,
     ClinicClock clock,
-    WaitlistService? waitlistService = null) : PageModel
+    WaitlistService? waitlistService = null,
+    PackageService? packageService = null) : PageModel
 {
     [BindProperty]
     public Appointment Appointment { get; set; } = new();
 
     [BindProperty]
     public PatientSlotBookingInput PatientBooking { get; set; } = new();
+
+    [BindProperty]
+    [StringLength(ServiceBookingRuleService.MaxOverrideReasonLength)]
+    [Display(Name = "Rule Override Reason")]
+    public string? RuleOverrideReason { get; set; }
 
     public SelectList? PatientOptions { get; private set; }
     public SelectList? AccountPatientOptions { get; private set; }
@@ -38,6 +44,7 @@ public class CreateModel(
     public DateOnly SelectedDate { get; private set; }
     public List<TimeSlot> AvailableSlots { get; private set; } = [];
     public BookableSlotsResult? PatientSlotsResult { get; private set; }
+    public List<EligiblePackageOption> EligiblePackages { get; private set; } = [];
     public bool CanJoinWaitlist { get; private set; }
     public DateOnly MinBookingDate => clock.Today;
     public DateOnly MaxBookingDate => clock.Today.AddDays(availabilityService.BookingWindowDays);
@@ -70,6 +77,9 @@ public class CreateModel(
         [Required(ErrorMessage = "Please enter a reason for your visit.")]
         [StringLength(500)]
         public string Reason { get; set; } = string.Empty;
+
+        [Display(Name = "Use My Package")]
+        public int? PatientPackageId { get; set; }
     }
 
     public async Task<IActionResult> OnGetAsync(
@@ -217,25 +227,46 @@ public class CreateModel(
             });
         }
 
+        var isPatientActor = !User.IsStaffOrAdmin();
         var result = await availabilityService.GetBookableSlotsAsync(
             doctorId,
             date,
             service.DurationMinutes,
             patientId: resolvedPatientId,
-            enforceBookingWindow: true);
+            enforceBookingWindow: true,
+            clinicServiceId: serviceId,
+            isPatientActor: isPatientActor);
 
         var canJoinWaitlist = !result.IsAvailable &&
+            !result.IsRuleBlocked &&
             result.Slots.Count == 0 &&
             waitlistService is not null &&
             await waitlistService.CanJoinWaitlistAsync(doctorId, serviceId, date, resolvedPatientId);
 
+        var effectiveNotice = ServiceBookingRuleService.GetEffectiveMinimumNoticeMinutes(service, availabilityService.MinimumNoticeMinutes);
+        var effectiveMaxDays = ServiceBookingRuleService.GetEffectiveMaxAdvanceDays(service, availabilityService.BookingWindowDays);
+
+        var eligiblePackages = isPatientActor && resolvedPatientId.HasValue && packageService is not null
+            ? await packageService.GetEligibleForBookingAsync(resolvedPatientId.Value, serviceId)
+            : [];
+
         return new JsonResult(new
         {
             available = result.IsAvailable,
+            isRuleBlocked = result.IsRuleBlocked,
             canJoinWaitlist,
             message = result.Message,
             serviceName = service.Name,
             durationMinutes = service.DurationMinutes,
+            autoConfirm = service.ApprovalMode == ServiceApprovalMode.AutoConfirm,
+            effectiveNoticeLabel = AvailabilityService.FormatNoticeDuration(effectiveNotice),
+            effectiveMaxDays,
+            effectiveMaxDate = clock.Today.AddDays(effectiveMaxDays).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            eligiblePackages = eligiblePackages.Select(p => new
+            {
+                id = p.Id,
+                label = p.DisplayLabel
+            }),
             slots = result.Slots.Select(s => new
             {
                 value = s.Start.ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture),
@@ -253,8 +284,10 @@ public class CreateModel(
             return await HandlePatientPostAsync();
         }
 
-        // Staff / Admin booking flow: keep only Appointment.* ModelState keys (drop fallback unprefixed keys).
-        foreach (var key in ModelState.Keys.Where(k => !k.StartsWith($"{nameof(Appointment)}.", StringComparison.Ordinal)).ToList())
+        // Staff / Admin booking flow: keep only Appointment.* and RuleOverrideReason ModelState keys.
+        foreach (var key in ModelState.Keys.Where(k =>
+            !k.StartsWith($"{nameof(Appointment)}.", StringComparison.Ordinal) &&
+            !string.Equals(k, nameof(RuleOverrideReason), StringComparison.Ordinal)).ToList())
         {
             ModelState.Remove(key);
         }
@@ -265,7 +298,11 @@ public class CreateModel(
             return Page();
         }
 
-        var result = await appointmentService.CreateAsync(Appointment, isPatientActor: false, actor: User.GetActorLabel());
+        var result = await appointmentService.CreateAsync(
+            Appointment,
+            isPatientActor: false,
+            actor: User.GetActorLabel(),
+            ruleOverrideReason: RuleOverrideReason);
         if (!result.Success)
         {
             ModelState.AddModelError(string.Empty, result.Error ?? "Could not book appointment.");
@@ -397,7 +434,8 @@ public class CreateModel(
                 PatientBooking.DoctorId,
                 PatientBooking.ServiceId,
                 slotStart,
-                PatientBooking.Reason),
+                PatientBooking.Reason,
+                PatientBooking.PatientPackageId),
             isPatientActor: true,
             actor: User.GetActorLabel());
 
@@ -410,8 +448,9 @@ public class CreateModel(
             return Page();
         }
 
-        TempData["StatusMessage"] =
-            $"Appointment request submitted (Reference: {result.BookingReference}). Awaiting clinic confirmation.";
+        TempData["StatusMessage"] = result.ResultingStatus == AppointmentStatus.Confirmed
+            ? $"Appointment confirmed (Reference: {result.BookingReference})."
+            : $"Appointment request submitted (Reference: {result.BookingReference}). Awaiting clinic confirmation.";
         if (!string.IsNullOrEmpty(result.Warning))
         {
             TempData["WarningMessage"] = result.Warning;
@@ -448,6 +487,15 @@ public class CreateModel(
 
     private async Task LoadPatientSlotsAsync(int patientId)
     {
+        if (PatientBooking.ServiceId <= 0 || packageService is null)
+        {
+            EligiblePackages = [];
+        }
+        else
+        {
+            EligiblePackages = await packageService.GetEligibleForBookingAsync(patientId, PatientBooking.ServiceId);
+        }
+
         if (PatientBooking.ServiceId <= 0 || PatientBooking.DoctorId <= 0 || PatientBooking.Date == default)
         {
             PatientSlotsResult = null;
@@ -468,9 +516,12 @@ public class CreateModel(
             PatientBooking.Date,
             service.DurationMinutes,
             patientId: patientId,
-            enforceBookingWindow: true);
+            enforceBookingWindow: true,
+            clinicServiceId: PatientBooking.ServiceId,
+            isPatientActor: true);
 
         CanJoinWaitlist = !PatientSlotsResult.IsAvailable &&
+            !PatientSlotsResult.IsRuleBlocked &&
             PatientSlotsResult.Slots.Count == 0 &&
             waitlistService is not null &&
             await waitlistService.CanJoinWaitlistAsync(
@@ -491,7 +542,7 @@ public class CreateModel(
 
     private async Task LoadDropdownsAsync()
     {
-        ActiveServices = await serviceCatalog.GetActiveAsync();
+        ActiveServices = await serviceCatalog.GetActiveIndividualAsync();
         var selectedServiceId = IsStaffOrAdmin ? Appointment.ClinicServiceId : (PatientBooking.ServiceId > 0 ? PatientBooking.ServiceId : (int?)null);
         ServiceOptions = new SelectList(
             ActiveServices.Select(s => new { s.Id, Label = $"{s.Name} ({s.DurationMinutes} min)" }),

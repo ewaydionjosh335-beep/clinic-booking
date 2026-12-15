@@ -73,6 +73,18 @@ public class Appointment
 
     public ClinicService? ClinicService { get; set; }
 
+    [Display(Name = "Group Session")]
+    public int? GroupSessionId { get; set; }
+
+    public GroupSession? GroupSession { get; set; }
+
+    [Display(Name = "Patient Package")]
+    public int? PatientPackageId { get; set; }
+
+    public PatientPackage? PatientPackage { get; set; }
+
+    public PackageSessionState PackageSessionState { get; set; } = PackageSessionState.None;
+
     [Required]
     [Display(Name = "Start Time")]
     public DateTime StartTime { get; set; }
@@ -91,7 +103,17 @@ public class Appointment
     public int? QueueNumber { get; set; }
     public DateTime? ArrivedAtUtc { get; set; }
     public DateTime? ConsultationStartedAtUtc { get; set; }
+    public DateTime? CompletedAtUtc { get; set; }
     public DateTime? NextInLineNotifiedAtUtc { get; set; }
 
+    public bool IsOnline { get; set; }
+
+    [StringLength(500)]
+    [Display(Name = "Meeting Link")]
+    public string? MeetingLink { get; set; }
+
+    public DateTime? MissingLinkReminderSentAtUtc { get; set; }
+
+    public AppointmentFeedback? Feedback { get; set; }
     public ICollection<AppointmentStatusHistory> StatusHistory { get; set; } = [];
 }

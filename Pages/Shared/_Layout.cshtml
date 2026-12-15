@@ -75,7 +75,10 @@
                                     currentPage.StartsWith("/Holidays", StringComparison.OrdinalIgnoreCase) ||
                                     currentPage.StartsWith("/Staff", StringComparison.OrdinalIgnoreCase) ||
                                     currentPage.StartsWith("/DoctorAccounts", StringComparison.OrdinalIgnoreCase) ||
-                                    currentPage.StartsWith("/Reports", StringComparison.OrdinalIgnoreCase);
+                                    currentPage.StartsWith("/Reports", StringComparison.OrdinalIgnoreCase) ||
+                                    currentPage.StartsWith("/Feedback", StringComparison.OrdinalIgnoreCase) ||
+                                    currentPage.StartsWith("/GroupSessions", StringComparison.OrdinalIgnoreCase) ||
+                                    currentPage.StartsWith("/Packages", StringComparison.OrdinalIgnoreCase);
                                 <li class="nav-item dropdown">
                                     <a class="nav-link dropdown-toggle @(manageActive ? "active" : "")"
                                        href="#" id="adminManageDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
@@ -83,11 +86,17 @@
                                     </a>
                                     <ul class="dropdown-menu" aria-labelledby="adminManageDropdown">
                                         <li><a class="dropdown-item @(currentPage.StartsWith("/Reports", StringComparison.OrdinalIgnoreCase) ? "active" : "")" aria-current="@AriaCurrent("/Reports")" asp-area="" asp-page="/Reports/Index">Reports</a></li>
+                                        <li><a class="dropdown-item @(currentPage.StartsWith("/Feedback", StringComparison.OrdinalIgnoreCase) ? "active" : "")" aria-current="@AriaCurrent("/Feedback")" asp-area="" asp-page="/Feedback/Index">Feedback</a></li>
+                                        <li><a class="dropdown-item @(currentPage.StartsWith("/GroupSessions", StringComparison.OrdinalIgnoreCase) ? "active" : "")" aria-current="@AriaCurrent("/GroupSessions")" asp-area="" asp-page="/GroupSessions/Index">Group Sessions</a></li>
+                                        <li><a class="dropdown-item @(string.Equals(currentPage, "/Packages/Index", StringComparison.OrdinalIgnoreCase) ? "active" : "")" aria-current="@AriaCurrent("/Packages/Index", exact: true)" asp-area="" asp-page="/Packages/Index">Packages</a></li>
+                                        <li><a class="dropdown-item @(currentPage.StartsWith("/Packages/Templates", StringComparison.OrdinalIgnoreCase) ? "active" : "")" aria-current="@AriaCurrent("/Packages/Templates")" asp-area="" asp-page="/Packages/Templates">Package Templates</a></li>
                                         <li><hr class="dropdown-divider" /></li>
                                         <li><a class="dropdown-item @(currentPage.StartsWith("/ClinicServices", StringComparison.OrdinalIgnoreCase) ? "active" : "")" aria-current="@AriaCurrent("/ClinicServices")" asp-area="" asp-page="/ClinicServices/Index">Services</a></li>
                                         <li><a class="dropdown-item @(currentPage.StartsWith("/Holidays", StringComparison.OrdinalIgnoreCase) ? "active" : "")" aria-current="@AriaCurrent("/Holidays")" asp-area="" asp-page="/Holidays/Index">Holidays</a></li>
                                         <li><a class="dropdown-item @(currentPage.StartsWith("/Staff", StringComparison.OrdinalIgnoreCase) ? "active" : "")" aria-current="@AriaCurrent("/Staff")" asp-area="" asp-page="/Staff/Index">Staff Accounts</a></li>
                                         <li><a class="dropdown-item @(currentPage.StartsWith("/DoctorAccounts", StringComparison.OrdinalIgnoreCase) ? "active" : "")" aria-current="@AriaCurrent("/DoctorAccounts")" asp-area="" asp-page="/DoctorAccounts/Index">Doctor Accounts</a></li>
+                                        <li><hr class="dropdown-divider" /></li>
+                                        <li><a class="dropdown-item @(IsNavActive("/Account/Notifications", exact: true) ? "active" : "")" aria-current="@AriaCurrent("/Account/Notifications", exact: true)" asp-area="" asp-page="/Account/Notifications">Notification Preferences</a></li>
                                     </ul>
                                 </li>
                             }
@@ -106,11 +115,20 @@
                             <li class="nav-item">
                                 <a class="@NavClass("/Appointments")" aria-current="@AriaCurrent("/Appointments")" asp-area="" asp-page="/Appointments/Index">My Appointments</a>
                             </li>
+                            <li class="nav-item">
+                                <a class="@NavClass("/Doctors/MyProfile", exact: true)" aria-current="@AriaCurrent("/Doctors/MyProfile", exact: true)" asp-area="" asp-page="/Doctors/MyProfile">My Profile</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="@NavClass("/Doctors/Directory", exact: true)" aria-current="@AriaCurrent("/Doctors/Directory", exact: true)" asp-area="" asp-page="/Doctors/Directory">Doctors</a>
+                            </li>
                         }
                         else if (isAuthenticated)
                         {
                             <li class="nav-item">
                                 <a class="@NavClass("/Index", exact: true)" aria-current="@AriaCurrent("/Index", exact: true)" asp-area="" asp-page="/Index">Dashboard</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="@NavClass("/Doctors")" aria-current="@AriaCurrent("/Doctors")" asp-area="" asp-page="/Doctors/Directory">Doctors</a>
                             </li>
                             <li class="nav-item">
                                 <a class="@NavClass("/Appointments/Index", exact: true)" aria-current="@AriaCurrent("/Appointments/Index", exact: true)" asp-area="" asp-page="/Appointments/Index">Appointments</a>
@@ -120,6 +138,9 @@
                             </li>
                             <li class="nav-item">
                                 <a class="@NavClass("/Waitlist")" aria-current="@AriaCurrent("/Waitlist")" asp-area="" asp-page="/Waitlist/Index">Waitlist</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="@NavClass("/Packages")" aria-current="@AriaCurrent("/Packages")" asp-area="" asp-page="/Packages/MyPackages">Packages</a>
                             </li>
                             <li class="nav-item">
                                 <a class="@NavClass("/Account/Family", exact: true)" aria-current="@AriaCurrent("/Account/Family", exact: true)" asp-area="" asp-page="/Account/Family">Family</a>
@@ -135,6 +156,19 @@
                             <li class="nav-item cb-auth-identity">
                                 <span class="cb-role-badge @roleClass">@roleLabel</span>
                                 <span class="navbar-text cb-user-email d-md-none d-lg-inline">@User.Identity?.Name</span>
+                            </li>
+                            <li class="nav-item">
+                                <a class="btn btn-outline-secondary btn-sm text-nowrap @(IsNavActive("/Account/Notifications", exact: true) ? "active" : "")"
+                                   aria-current="@AriaCurrent("/Account/Notifications", exact: true)"
+                                   asp-area="" asp-page="/Account/Notifications"
+                                   aria-label="Notification preferences"
+                                   title="Notification preferences">
+                                    <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                                        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                                    </svg>
+                                    <span class="d-md-none d-xl-inline">Alerts</span>
+                                </a>
                             </li>
                             <li class="nav-item">
                                 <form method="post" asp-area="" asp-page="/Account/Logout" class="d-md-inline">

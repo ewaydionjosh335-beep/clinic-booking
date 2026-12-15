@@ -18,6 +18,15 @@ public class CreateModel(DoctorService doctorService) : PageModel
 
     public async Task<IActionResult> OnPostAsync()
     {
+        var profileError = DoctorService.ValidateProfileFields(
+            DoctorService.NormalizeBio(Doctor.Bio),
+            DoctorService.NormalizeLanguages(Doctor.LanguagesSpoken),
+            Doctor.ConsultationFeePhp);
+        if (profileError is not null)
+        {
+            ModelState.AddModelError(string.Empty, profileError);
+        }
+
         if (!ModelState.IsValid)
         {
             return Page();

@@ -11,7 +11,9 @@ public class DetailsModel(
     PatientService patientService,
     ClinicClock clock,
     DoctorService? doctorService = null,
-    IcsCalendarService? icsCalendarService = null) : PageModel
+    IcsCalendarService? icsCalendarService = null,
+    FeedbackService? feedbackService = null,
+    TelehealthService? telehealthService = null) : PageModel
 {
     private readonly IcsCalendarService _icsCalendarService = icsCalendarService ?? new IcsCalendarService(clock);
     public Appointment Appointment { get; private set; } = null!;
@@ -21,12 +23,25 @@ public class DetailsModel(
     public bool CanStartConsultation { get; private set; }
     public bool CanComplete { get; private set; }
     public bool CanMarkNoShow { get; private set; }
+    public bool CanViewMeetingLink { get; private set; }
+    public bool CanEditMeetingLink { get; private set; }
+    public bool CanPatientJoinNow { get; private set; }
     public int PatientModifyCutoffHours => appointmentService.PatientModifyCutoffHours;
     public int NoShowGracePeriodMinutes => appointmentService.NoShowGracePeriodMinutes;
     public string ClinicTimeZoneId => clock.TimeZoneId;
+    public FeedbackEligibility? FeedbackEligibility { get; private set; }
 
     [BindProperty]
     public string DeclineReason { get; set; } = string.Empty;
+
+    [BindProperty]
+    public int FeedbackRating { get; set; }
+
+    [BindProperty]
+    public string? FeedbackComment { get; set; }
+
+    [BindProperty]
+    public string? MeetingLinkInput { get; set; }
 
     public DateTime ToClinicTime(DateTime utcTime) =>
         clock.ToClinicTime(new DateTimeOffset(DateTime.SpecifyKind(utcTime, DateTimeKind.Utc)));
@@ -54,6 +69,32 @@ public class DetailsModel(
         CanStartConsultation = (isStaffOrAdmin || IsDoctor) && appointmentService.CanStartConsultation(appointment);
         CanComplete = (isStaffOrAdmin || IsDoctor) && appointmentService.CanComplete(appointment);
         CanMarkNoShow = (isStaffOrAdmin || IsDoctor) && appointmentService.CanMarkNoShow(appointment);
+
+        int? ownDoctorId = null;
+        if (IsDoctor && doctorService is not null)
+        {
+            var uid = User.GetUserId();
+            var ownDoc = uid is null ? null : await doctorService.GetByUserIdAsync(uid);
+            ownDoctorId = ownDoc?.Id;
+        }
+
+        CanViewMeetingLink = TelehealthService.CanViewMeetingLink(
+            appointment,
+            isStaffOrAdmin,
+            User.GetUserId(),
+            ownDoctorId);
+        CanEditMeetingLink = appointment.IsOnline &&
+            appointment.Status.IsActive() &&
+            (isStaffOrAdmin || (ownDoctorId.HasValue && ownDoctorId.Value == appointment.DoctorId));
+        CanPatientJoinNow = !isStaffOrAdmin && !IsDoctor && CanViewMeetingLink &&
+            (telehealthService?.CanPatientJoinNow(appointment) ?? false);
+        MeetingLinkInput = CanEditMeetingLink ? appointment.MeetingLink : null;
+
+        if (feedbackService is not null && !isStaffOrAdmin && !IsDoctor)
+        {
+            FeedbackEligibility = await feedbackService.GetEligibilityAsync(id, User.GetUserId());
+        }
+
         return Page();
     }
 
@@ -188,6 +229,57 @@ public class DetailsModel(
         TempData[success ? "StatusMessage" : "ErrorMessage"] = success
             ? "Appointment marked as No-Show."
             : error;
+
+        return RedirectToPage("./Details", new { id });
+    }
+
+    public async Task<IActionResult> OnPostSubmitFeedbackAsync(int id)
+    {
+        if (feedbackService is null || User.IsStaffOrAdmin() || User.IsDoctor())
+        {
+            return Forbid();
+        }
+
+        var result = await feedbackService.SubmitAsync(
+            id,
+            User.GetUserId(),
+            FeedbackRating,
+            FeedbackComment);
+
+        if (result.Forbidden)
+        {
+            return Forbid();
+        }
+
+        TempData[result.Success ? "StatusMessage" : "ErrorMessage"] = result.Success
+            ? "Thank you! Your visit feedback has been submitted."
+            : result.Error;
+
+        return RedirectToPage("./Details", new { id });
+    }
+
+    public async Task<IActionResult> OnPostSaveMeetingLinkAsync(int id)
+    {
+        if (telehealthService is null || (!User.IsStaffOrAdmin() && !User.IsDoctor()))
+        {
+            return Forbid();
+        }
+
+        var result = await telehealthService.SetMeetingLinkAsync(
+            id,
+            MeetingLinkInput,
+            User.IsStaffOrAdmin(),
+            User.GetUserId(),
+            User.GetActorLabel());
+
+        if (result.Forbidden)
+        {
+            return Forbid();
+        }
+
+        TempData[result.Success ? "StatusMessage" : "ErrorMessage"] = result.Success
+            ? "Online meeting link saved."
+            : result.Error;
 
         return RedirectToPage("./Details", new { id });
     }

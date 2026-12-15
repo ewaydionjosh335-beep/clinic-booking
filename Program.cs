@@ -47,20 +47,28 @@ builder.Services.ConfigureApplicationCookie(options =>
 
 builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection(SmtpOptions.SectionName));
 builder.Services.AddScoped<IEmailService, SmtpEmailService>();
+builder.Services.AddScoped<NotificationPreferenceService>();
+builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<StaffService>();
 builder.Services.AddScoped<DoctorAccountService>();
 builder.Services.AddScoped<PatientService>();
 builder.Services.AddScoped<DoctorService>();
 builder.Services.AddScoped<ClinicServiceCatalog>();
+builder.Services.AddScoped<ServiceBookingRuleService>();
 builder.Services.AddScoped<ScheduleService>();
 builder.Services.AddScoped<AvailabilityService>();
+builder.Services.AddScoped<FeedbackService>();
+builder.Services.AddScoped<DoctorDirectoryService>();
 builder.Services.AddScoped<CalendarService>();
 builder.Services.AddScoped<QueueService>();
 builder.Services.AddScoped<IcsCalendarService>();
 builder.Services.AddScoped<WaitlistService>();
 builder.Services.AddScoped<ReportService>();
 builder.Services.AddScoped<AppointmentService>();
+builder.Services.AddScoped<GroupSessionService>();
+builder.Services.AddScoped<TelehealthService>();
+builder.Services.AddScoped<PackageService>();
 builder.Services.AddScoped<AppointmentReminderService>();
 builder.Services.AddHostedService<AppointmentReminderBackgroundService>();
 
@@ -107,7 +115,8 @@ if (isResetDemoCommand)
         $"Demo data reset complete: {resetResult.SchedulesSeeded} schedule rows, " +
         $"{resetResult.LeavesSeeded} leave(s), {resetResult.HolidaysSeeded} holiday(s), " +
         $"{resetResult.AppointmentsSeeded} appointment(s), {resetResult.DependentsSeeded} dependent(s), " +
-        $"and {resetResult.WaitlistEntriesSeeded} waitlist entry(ies) seeded with fresh dates.");
+        $"{resetResult.WaitlistEntriesSeeded} waitlist entry(ies), {resetResult.GroupSessionsSeeded} group session(s), " +
+        $"{resetResult.FeedbacksSeeded} feedback rating(s), and {resetResult.PackagesSeeded} patient package(s) seeded with fresh dates.");
     return;
 }
 

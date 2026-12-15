@@ -34,6 +34,9 @@ namespace ClinicBooking.Migrations
                     b.Property<int?>("ClinicServiceId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime?>("ConsultationStartedAtUtc")
                         .HasColumnType("TEXT");
 
@@ -46,10 +49,33 @@ namespace ClinicBooking.Migrations
                     b.Property<DateTime>("EndTime")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("GroupSessionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsOnline")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("MeetingLink")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("MissingLinkReminderSentAtUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime?>("NextInLineNotifiedAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("PackageSessionState")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0);
+
                     b.Property<int>("PatientId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("PatientPackageId")
                         .HasColumnType("INTEGER");
 
                     b.Property<DateOnly?>("QueueDate")
@@ -79,6 +105,10 @@ namespace ClinicBooking.Migrations
 
                     b.HasIndex("ClinicServiceId");
 
+                    b.HasIndex("GroupSessionId");
+
+                    b.HasIndex("PatientPackageId");
+
                     b.HasIndex("DoctorId", "StartTime");
 
                     b.HasIndex("PatientId", "StartTime");
@@ -90,7 +120,67 @@ namespace ClinicBooking.Migrations
 
                     b.HasIndex("Status", "ReminderSentAtUtc", "StartTime");
 
+                    b.HasIndex("IsOnline", "Status", "MissingLinkReminderSentAtUtc", "StartTime");
+
                     b.ToTable("Appointments");
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.AppointmentFeedback", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("AppointmentId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("DoctorId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsHidden")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ModeratedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ModeratedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ModerationReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PatientId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SubmittedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AppointmentId")
+                        .IsUnique();
+
+                    b.HasIndex("PatientId");
+
+                    b.HasIndex("DoctorId", "CreatedAtUtc");
+
+                    b.HasIndex("DoctorId", "IsHidden", "CreatedAtUtc");
+
+                    b.ToTable("AppointmentFeedbacks");
                 });
 
             modelBuilder.Entity("ClinicBooking.Models.AppointmentStatusHistory", b =>
@@ -163,11 +253,45 @@ namespace ClinicBooking.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("AllowPatientSelfBooking")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
+                    b.Property<int>("ApprovalMode")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0);
+
+                    b.Property<int>("Audience")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0);
+
                     b.Property<int>("DurationMinutes")
                         .HasColumnType("INTEGER");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsGroupService")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
+
+                    b.Property<int?>("MaxActiveBookingsPerPatient")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("MaxAdvanceDaysOverride")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("MinimumNoticeMinutesOverride")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Mode")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0);
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -185,31 +309,66 @@ namespace ClinicBooking.Migrations
                         new
                         {
                             Id = 1,
+                            AllowPatientSelfBooking = true,
+                            ApprovalMode = 0,
+                            Audience = 0,
                             DurationMinutes = 30,
                             IsActive = true,
+                            IsGroupService = false,
+                            Mode = 0,
                             Name = "General Consultation"
                         },
                         new
                         {
                             Id = 2,
+                            AllowPatientSelfBooking = true,
+                            ApprovalMode = 0,
+                            Audience = 0,
                             DurationMinutes = 15,
                             IsActive = true,
+                            IsGroupService = false,
+                            Mode = 0,
                             Name = "Follow-up Visit"
                         },
                         new
                         {
                             Id = 3,
+                            AllowPatientSelfBooking = true,
+                            ApprovalMode = 0,
+                            Audience = 0,
                             DurationMinutes = 45,
                             IsActive = true,
+                            IsGroupService = false,
+                            Mode = 0,
                             Name = "Physical Examination"
                         },
                         new
                         {
                             Id = 4,
+                            AllowPatientSelfBooking = true,
+                            ApprovalMode = 0,
+                            Audience = 0,
                             DurationMinutes = 60,
                             IsActive = true,
+                            IsGroupService = false,
+                            Mode = 0,
                             Name = "Specialist Consultation"
                         });
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.ClinicServiceDoctor", b =>
+                {
+                    b.Property<int>("ClinicServiceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("DoctorId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ClinicServiceId", "DoctorId");
+
+                    b.HasIndex("DoctorId");
+
+                    b.ToTable("ClinicServiceDoctors");
                 });
 
             modelBuilder.Entity("ClinicBooking.Models.Doctor", b =>
@@ -217,6 +376,19 @@ namespace ClinicBooking.Migrations
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
+
+                    b.Property<bool>("AcceptingNewPatients")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("Bio")
+                        .HasMaxLength(600)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("ConsultationFeePhp")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Email")
                         .IsRequired()
@@ -230,6 +402,14 @@ namespace ClinicBooking.Migrations
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("LanguagesSpoken")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PhotoPath")
+                        .HasMaxLength(260)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Specialization")
                         .IsRequired()
@@ -250,6 +430,7 @@ namespace ClinicBooking.Migrations
                         new
                         {
                             Id = 1,
+                            AcceptingNewPatients = true,
                             Email = "clara.reyes@clinic.example",
                             FullName = "Dr. Clara Reyes",
                             IsActive = true,
@@ -258,6 +439,7 @@ namespace ClinicBooking.Migrations
                         new
                         {
                             Id = 2,
+                            AcceptingNewPatients = true,
                             Email = "marcus.chen@clinic.example",
                             FullName = "Dr. Marcus Chen",
                             IsActive = true,
@@ -266,6 +448,7 @@ namespace ClinicBooking.Migrations
                         new
                         {
                             Id = 3,
+                            AcceptingNewPatients = true,
                             Email = "hannah.patel@clinic.example",
                             FullName = "Dr. Hannah Patel",
                             IsActive = true,
@@ -336,6 +519,130 @@ namespace ClinicBooking.Migrations
                         .IsUnique();
 
                     b.ToTable("DoctorSchedules");
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.FeedbackModerationLog", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ChangedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ChangedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("FeedbackId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FeedbackId", "ChangedAtUtc");
+
+                    b.ToTable("FeedbackModerationLogs");
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.GroupSession", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CancellationReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("CancelledAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Capacity")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ClinicServiceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("DoctorId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("EndTime")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsCancelled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("StartTime")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClinicServiceId");
+
+                    b.HasIndex("DoctorId", "StartTime");
+
+                    b.HasIndex("IsCancelled", "StartTime");
+
+                    b.ToTable("GroupSessions");
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.PackageTemplate", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("TotalSessions")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ValidityDays")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("PackageTemplates");
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.PackageTemplateService", b =>
+                {
+                    b.Property<int>("PackageTemplateId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ClinicServiceId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("PackageTemplateId", "ClinicServiceId");
+
+                    b.HasIndex("ClinicServiceId");
+
+                    b.ToTable("PackageTemplateServices");
                 });
 
             modelBuilder.Entity("ClinicBooking.Models.Patient", b =>
@@ -440,6 +747,104 @@ namespace ClinicBooking.Migrations
                             LastName = "Wright",
                             Phone = "555-0105"
                         });
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.PatientPackage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("AssignedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AssignedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("AssignedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CancellationReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("CancelledAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CancelledBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ConsumedSessions")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("ExpiresOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsCancelled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PackageName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PackageTemplateId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("PatientId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ReservedSessions")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("TotalSessions")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PackageTemplateId");
+
+                    b.HasIndex("PatientId", "IsCancelled", "ExpiresOn");
+
+                    b.ToTable("PatientPackages");
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.UserNotificationPreference", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("EmailEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
+                    b.Property<int>("EventType")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("PushEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "EventType")
+                        .IsUnique();
+
+                    b.ToTable("UserNotificationPreferences");
                 });
 
             modelBuilder.Entity("ClinicBooking.Models.WaitlistEntry", b =>
@@ -693,13 +1098,54 @@ namespace ClinicBooking.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ClinicBooking.Models.GroupSession", "GroupSession")
+                        .WithMany("Appointments")
+                        .HasForeignKey("GroupSessionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ClinicBooking.Models.Patient", "Patient")
                         .WithMany("Appointments")
                         .HasForeignKey("PatientId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ClinicBooking.Models.PatientPackage", "PatientPackage")
+                        .WithMany("Appointments")
+                        .HasForeignKey("PatientPackageId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("ClinicService");
+
+                    b.Navigation("Doctor");
+
+                    b.Navigation("GroupSession");
+
+                    b.Navigation("Patient");
+
+                    b.Navigation("PatientPackage");
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.AppointmentFeedback", b =>
+                {
+                    b.HasOne("ClinicBooking.Models.Appointment", "Appointment")
+                        .WithOne("Feedback")
+                        .HasForeignKey("ClinicBooking.Models.AppointmentFeedback", "AppointmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ClinicBooking.Models.Doctor", "Doctor")
+                        .WithMany("Feedbacks")
+                        .HasForeignKey("DoctorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ClinicBooking.Models.Patient", "Patient")
+                        .WithMany()
+                        .HasForeignKey("PatientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Appointment");
 
                     b.Navigation("Doctor");
 
@@ -715,6 +1161,25 @@ namespace ClinicBooking.Migrations
                         .IsRequired();
 
                     b.Navigation("Appointment");
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.ClinicServiceDoctor", b =>
+                {
+                    b.HasOne("ClinicBooking.Models.ClinicService", "ClinicService")
+                        .WithMany("ServiceDoctors")
+                        .HasForeignKey("ClinicServiceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ClinicBooking.Models.Doctor", "Doctor")
+                        .WithMany("ServiceDoctors")
+                        .HasForeignKey("DoctorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ClinicService");
+
+                    b.Navigation("Doctor");
                 });
 
             modelBuilder.Entity("ClinicBooking.Models.Doctor", b =>
@@ -749,6 +1214,55 @@ namespace ClinicBooking.Migrations
                     b.Navigation("Doctor");
                 });
 
+            modelBuilder.Entity("ClinicBooking.Models.FeedbackModerationLog", b =>
+                {
+                    b.HasOne("ClinicBooking.Models.AppointmentFeedback", "Feedback")
+                        .WithMany("ModerationHistory")
+                        .HasForeignKey("FeedbackId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Feedback");
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.GroupSession", b =>
+                {
+                    b.HasOne("ClinicBooking.Models.ClinicService", "ClinicService")
+                        .WithMany("GroupSessions")
+                        .HasForeignKey("ClinicServiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ClinicBooking.Models.Doctor", "Doctor")
+                        .WithMany("GroupSessions")
+                        .HasForeignKey("DoctorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ClinicService");
+
+                    b.Navigation("Doctor");
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.PackageTemplateService", b =>
+                {
+                    b.HasOne("ClinicBooking.Models.ClinicService", "ClinicService")
+                        .WithMany()
+                        .HasForeignKey("ClinicServiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ClinicBooking.Models.PackageTemplate", "PackageTemplate")
+                        .WithMany("CoveredServices")
+                        .HasForeignKey("PackageTemplateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ClinicService");
+
+                    b.Navigation("PackageTemplate");
+                });
+
             modelBuilder.Entity("ClinicBooking.Models.Patient", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser", "GuardianUser")
@@ -762,6 +1276,36 @@ namespace ClinicBooking.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("GuardianUser");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.PatientPackage", b =>
+                {
+                    b.HasOne("ClinicBooking.Models.PackageTemplate", "PackageTemplate")
+                        .WithMany("AssignedPackages")
+                        .HasForeignKey("PackageTemplateId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ClinicBooking.Models.Patient", "Patient")
+                        .WithMany()
+                        .HasForeignKey("PatientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("PackageTemplate");
+
+                    b.Navigation("Patient");
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.UserNotificationPreference", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.Navigation("User");
                 });
@@ -846,21 +1390,50 @@ namespace ClinicBooking.Migrations
 
             modelBuilder.Entity("ClinicBooking.Models.Appointment", b =>
                 {
+                    b.Navigation("Feedback");
+
                     b.Navigation("StatusHistory");
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.AppointmentFeedback", b =>
+                {
+                    b.Navigation("ModerationHistory");
                 });
 
             modelBuilder.Entity("ClinicBooking.Models.ClinicService", b =>
                 {
                     b.Navigation("Appointments");
+
+                    b.Navigation("GroupSessions");
+
+                    b.Navigation("ServiceDoctors");
                 });
 
             modelBuilder.Entity("ClinicBooking.Models.Doctor", b =>
                 {
                     b.Navigation("Appointments");
 
+                    b.Navigation("Feedbacks");
+
+                    b.Navigation("GroupSessions");
+
                     b.Navigation("Leaves");
 
                     b.Navigation("Schedules");
+
+                    b.Navigation("ServiceDoctors");
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.GroupSession", b =>
+                {
+                    b.Navigation("Appointments");
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.PackageTemplate", b =>
+                {
+                    b.Navigation("AssignedPackages");
+
+                    b.Navigation("CoveredServices");
                 });
 
             modelBuilder.Entity("ClinicBooking.Models.Patient", b =>
@@ -868,6 +1441,11 @@ namespace ClinicBooking.Migrations
                     b.Navigation("Appointments");
 
                     b.Navigation("WaitlistEntries");
+                });
+
+            modelBuilder.Entity("ClinicBooking.Models.PatientPackage", b =>
+                {
+                    b.Navigation("Appointments");
                 });
 #pragma warning restore 612, 618
         }

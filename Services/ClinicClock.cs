@@ -14,6 +14,7 @@ public sealed class ClinicOptions
     public int NoShowGracePeriodMinutes { get; set; } = 15;
     public int ReminderLeadHours { get; set; } = 24;
     public int ReminderPollIntervalMinutes { get; set; } = 5;
+    public bool ConsumePackageSessionOnNoShow { get; set; } = false;
 }
 
 public class ClinicClock

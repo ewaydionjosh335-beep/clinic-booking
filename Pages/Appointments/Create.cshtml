@@ -15,6 +15,7 @@
         </p>
     </div>
     <div class="page-actions">
+        <a asp-page="/GroupSessions/Index" class="btn btn-outline-primary">Group Sessions</a>
         <a asp-page="./Index" class="btn btn-outline-secondary">Back to Appointments</a>
     </div>
 </div>
@@ -64,7 +65,7 @@
                                 {
                                     <option value="@svc.Id" data-duration="@svc.DurationMinutes"
                                             selected="@(Model.Appointment.ClinicServiceId == svc.Id)">
-                                        @svc.Name (@svc.DurationMinutes min)
+                                        @svc.Name (@svc.DurationMinutes min@(svc.Mode == ClinicBooking.Models.ServiceMode.Online ? " · Online" : ""))
                                     </option>
                                 }
                             </select>
@@ -107,6 +108,14 @@
                         <label asp-for="Appointment.Reason" class="form-label">Reason</label>
                         <textarea asp-for="Appointment.Reason" class="form-control" rows="3"></textarea>
                         <span asp-validation-for="Appointment.Reason" class="text-danger"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="RuleOverrideReason" class="form-label">Rule Override Reason (optional)</label>
+                        <input asp-for="RuleOverrideReason" class="form-control" maxlength="500"
+                               placeholder="Required only if overriding an audience or notice rule for this service" />
+                        <span asp-validation-for="RuleOverrideReason" class="text-danger"></span>
+                        <div class="form-text">Saved in the appointment status history. Does not override doctor eligibility or active booking limits.</div>
                     </div>
 
                     <div class="cb-form-actions">
@@ -187,8 +196,27 @@ else
                                 </h2>
                             </div>
                             <label asp-for="PatientBooking.ServiceId" class="form-label">Clinic Service</label>
-                            <select asp-for="PatientBooking.ServiceId" asp-items="Model.ServiceOptions" class="form-select">
+                            <select asp-for="PatientBooking.ServiceId" class="form-select">
                                 <option value="">-- Select Service --</option>
+                                @foreach (var svc in Model.ActiveServices)
+                                {
+                                    var effNotice = ClinicBooking.Services.ServiceBookingRuleService.GetEffectiveMinimumNoticeMinutes(svc, 0);
+                                    var effMaxDays = svc.MaxAdvanceDaysOverride ?? Model.BookingWindowDays;
+                                    var effMaxDate = Model.MinBookingDate.AddDays(effMaxDays).ToString("yyyy-MM-dd");
+                                    var modeSuffix = svc.Mode == ClinicBooking.Models.ServiceMode.Online ? " · Online" : "";
+                                    var label = svc.AllowPatientSelfBooking
+                                        ? $"{svc.Name} ({svc.DurationMinutes} min{modeSuffix})"
+                                        : $"{svc.Name} ({svc.DurationMinutes} min{modeSuffix} — Staff booking only)";
+                                    <option value="@svc.Id"
+                                            selected="@(Model.PatientBooking.ServiceId == svc.Id)"
+                                            data-auto-confirm="@(svc.ApprovalMode == ClinicBooking.Models.ServiceApprovalMode.AutoConfirm ? "true" : "false")"
+                                            data-max-date="@effMaxDate"
+                                            data-max-days="@effMaxDays"
+                                            data-has-notice-override="@(svc.MinimumNoticeMinutesOverride.HasValue ? "true" : "false")"
+                                            data-notice-label="@(svc.MinimumNoticeMinutesOverride.HasValue ? ClinicBooking.Services.AvailabilityService.FormatNoticeDuration(effNotice) : Model.NoticeLabel)">
+                                        @label
+                                    </option>
+                                }
                             </select>
                             <span asp-validation-for="PatientBooking.ServiceId" class="text-danger small"></span>
                         </div>
@@ -222,7 +250,7 @@ else
                                        class="form-control" />
                                 <span asp-validation-for="PatientBooking.Date" class="text-danger small"></span>
                             </div>
-                            <div class="form-text mt-2">
+                            <div class="form-text mt-2" id="bookingWindowHint">
                                 Book up to @Model.BookingWindowDays days in advance with at least @Model.NoticeLabel' notice (@ClinicClock.TimeZoneId).
                             </div>
                         </div>
@@ -288,6 +316,17 @@ else
                                     Reason for visit
                                 </h2>
                             </div>
+                            <div id="packageSelectorWrap" class="mb-3 @(Model.EligiblePackages.Count > 0 ? "" : "d-none")">
+                                <label asp-for="PatientBooking.PatientPackageId" class="form-label">Use my package (optional)</label>
+                                <select asp-for="PatientBooking.PatientPackageId" class="form-select">
+                                    <option value="">Do not use a package</option>
+                                    @foreach (var pkg in Model.EligiblePackages)
+                                    {
+                                        <option value="@pkg.Id" selected="@(Model.PatientBooking.PatientPackageId == pkg.Id)">@pkg.DisplayLabel</option>
+                                    }
+                                </select>
+                                <div class="form-text">Reserves 1 session now and consumes it when the visit is completed. Packages are not shared across family records.</div>
+                            </div>
                             <label asp-for="PatientBooking.Reason" class="form-label">Symptoms or visit notes</label>
                             <textarea asp-for="PatientBooking.Reason" class="form-control" rows="3"
                                       placeholder="Briefly describe your symptoms or reason for visiting"></textarea>
@@ -327,7 +366,7 @@ else
                             <dd id="summarySlot" class="is-placeholder">Not selected</dd>
                         </div>
                     </dl>
-                    <p class="form-text mt-4 mb-0">
+                    <p class="form-text mt-4 mb-0" id="approvalSummaryNote">
                         New requests start as <strong>Pending</strong> until clinic staff confirm your appointment.
                     </p>
                 </aside>
@@ -386,6 +425,14 @@ else
                 var summaryDoctor = document.getElementById("summaryDoctor");
                 var summaryDate = document.getElementById("summaryDate");
                 var summarySlot = document.getElementById("summarySlot");
+                var bookingWindowHint = document.getElementById("bookingWindowHint");
+                var approvalSummaryNote = document.getElementById("approvalSummaryNote");
+                var packageSelectorWrap = document.getElementById("packageSelectorWrap");
+                var packageSelect = document.getElementById("PatientBooking_PatientPackageId");
+                var clinicTz = "@ClinicClock.TimeZoneId";
+                var defaultMaxDate = "@Model.MaxBookingDate.ToString("yyyy-MM-dd")";
+                var defaultMaxDays = "@Model.BookingWindowDays";
+                var defaultNoticeLabel = "@Model.NoticeLabel";
                 var initialSelected = "@Model.PatientBooking.SlotStart";
                 var waitlistActionUrl = "@Url.Page("./Create", "JoinWaitlist")";
 
@@ -428,6 +475,22 @@ else
                     setSummaryValue(summaryDoctor, selectedOptionText(doctorSelect));
                     setSummaryValue(summaryDate, hasDate ? dateInput.value : "");
                     setSummaryValue(summarySlot, slotText);
+
+                    var svcOpt = serviceSelect && serviceSelect.selectedIndex >= 0 ? serviceSelect.options[serviceSelect.selectedIndex] : null;
+                    if (dateInput) {
+                        dateInput.max = (svcOpt && svcOpt.getAttribute("data-max-date")) || defaultMaxDate;
+                    }
+                    if (bookingWindowHint) {
+                        var maxDays = (svcOpt && svcOpt.getAttribute("data-max-days")) || defaultMaxDays;
+                        var noticeLabel = (svcOpt && svcOpt.getAttribute("data-notice-label")) || defaultNoticeLabel;
+                        bookingWindowHint.textContent = "Book up to " + maxDays + " days in advance with at least " + noticeLabel + "' notice (" + clinicTz + ").";
+                    }
+                    if (approvalSummaryNote) {
+                        var isAuto = svcOpt && svcOpt.getAttribute("data-auto-confirm") === "true";
+                        approvalSummaryNote.textContent = isAuto
+                            ? "This service confirms automatically when booked."
+                            : "New requests start as Pending until clinic staff confirm your appointment.";
+                    }
 
                     if (!stepper) return;
                     var flags = [hasService, hasDoctor, hasDate, hasSlot, hasReason];
@@ -491,6 +554,35 @@ else
                     syncProgressAndSummary();
                 }
 
+                function updatePackageOptions(packages, preservePackageSelection) {
+                    if (!packageSelectorWrap || !packageSelect) return;
+                    var previousValue = preservePackageSelection ? packageSelect.value : "";
+                    packageSelect.innerHTML = "";
+
+                    var noneOpt = document.createElement("option");
+                    noneOpt.value = "";
+                    noneOpt.textContent = "Do not use a package";
+                    packageSelect.appendChild(noneOpt);
+
+                    if (!packages || packages.length === 0) {
+                        packageSelectorWrap.classList.add("d-none");
+                        packageSelect.value = "";
+                        return;
+                    }
+
+                    packages.forEach(function (pkg) {
+                        var opt = document.createElement("option");
+                        opt.value = String(pkg.id);
+                        opt.textContent = pkg.label;
+                        if (previousValue && String(pkg.id) === previousValue) {
+                            opt.selected = true;
+                        }
+                        packageSelect.appendChild(opt);
+                    });
+
+                    packageSelectorWrap.classList.remove("d-none");
+                }
+
                 function renderLoading() {
                     setSlotCount(0);
                     container.innerHTML = "";
@@ -552,6 +644,35 @@ else
                     syncProgressAndSummary();
                 }
 
+                function updatePackageOptions(packages, preservePackageSelection) {
+                    if (!packageSelectorWrap || !packageSelect) return;
+                    var previousValue = preservePackageSelection ? packageSelect.value : "";
+                    packageSelect.innerHTML = "";
+
+                    var noneOpt = document.createElement("option");
+                    noneOpt.value = "";
+                    noneOpt.textContent = "Do not use a package";
+                    packageSelect.appendChild(noneOpt);
+
+                    if (!packages || packages.length === 0) {
+                        packageSelectorWrap.classList.add("d-none");
+                        packageSelect.value = "";
+                        return;
+                    }
+
+                    packages.forEach(function (pkg) {
+                        var opt = document.createElement("option");
+                        opt.value = String(pkg.id);
+                        opt.textContent = pkg.label;
+                        if (previousValue && String(pkg.id) === previousValue) {
+                            opt.selected = true;
+                        }
+                        packageSelect.appendChild(opt);
+                    });
+
+                    packageSelectorWrap.classList.remove("d-none");
+                }
+
                 var activeRequest = 0;
                 function loadSlots(preserveSelection) {
                     var serviceId = serviceSelect.value;
@@ -561,6 +682,7 @@ else
                     syncProgressAndSummary();
 
                     if (!serviceId || !doctorId || !date) {
+                        updatePackageOptions([], false);
                         renderMessage("alert-light", "Select a service, doctor, and date above to view available time slots.");
                         return;
                     }
@@ -582,6 +704,7 @@ else
                         })
                         .then(function (data) {
                             if (requestId !== activeRequest) return;
+                            updatePackageOptions(data.eligiblePackages || [], preserveSelection);
                             if (!data.available || !data.slots || data.slots.length === 0) {
                                 renderMessage("alert-warning", data.message || "No available time slots for this selection.", Boolean(data.canJoinWaitlist));
                                 return;

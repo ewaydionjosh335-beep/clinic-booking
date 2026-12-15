@@ -24,6 +24,11 @@ public class PatientService(AppDbContext db, ClinicClock clock)
                 ? patient.User.Email
                 : patient.Email;
 
+    public static string? ResolveNotificationUserId(Patient patient) =>
+        !string.IsNullOrWhiteSpace(patient.GuardianUserId)
+            ? patient.GuardianUserId
+            : patient.UserId;
+
     public async Task<List<Patient>> GetAllAsync(string? search = null)
     {
         var query = db.Patients

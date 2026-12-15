@@ -1,0 +1,303 @@
+@page "{id:int}"
+@using ClinicBooking.Models
+@model ClinicBooking.Pages.GroupSessions.DetailsModel
+@{
+    var s = Model.SessionDetails.Summary;
+    ViewData["Title"] = $"{s.ServiceName} — Group Session";
+}
+
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-1">@s.ServiceName</h1>
+        <p class="cb-page-subtitle">
+            @s.DoctorName &middot; @s.DoctorSpecialization &middot; @Model.ClinicTimeZoneId
+        </p>
+    </div>
+    <div class="page-actions">
+        @if (s.IsCancelled)
+        {
+            <span class="cb-status-badge cb-status-cancelled">
+                <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="8" cy="8" r="6" />
+                    <path d="m5.8 5.8 4.4 4.4M10.2 5.8l-4.4 4.4" />
+                </svg>
+                Cancelled
+            </span>
+        }
+        else if (s.IsFull)
+        {
+            <span class="cb-status-badge cb-status-pending">
+                <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="8" cy="8" r="6" />
+                    <path d="M5.5 8h5" />
+                </svg>
+                Full (@s.SeatCountLabel)
+            </span>
+        }
+        else
+        {
+            <span class="cb-status-badge cb-status-confirmed">
+                <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="8" cy="8" r="6" />
+                    <path d="m5.5 8 1.7 1.7 3.3-3.4" />
+                </svg>
+                Open (@s.SeatCountLabel)
+            </span>
+        }
+        <a asp-page="./Index" class="btn btn-outline-secondary">Back to Group Sessions</a>
+    </div>
+</div>
+
+<div class="cb-detail-card mb-4">
+    <dl class="cb-detail-grid">
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">Date &amp; Time</dt>
+            <dd class="cb-detail-value cb-tabular-nums">
+                @s.StartTime.ToString("dddd, MMM d, yyyy · HH:mm") – @s.EndTime.ToString("HH:mm")
+                <span class="cb-detail-sub">@Model.ClinicTimeZoneId (@s.DurationMinutes min)</span>
+            </dd>
+        </div>
+
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">Doctor</dt>
+            <dd class="cb-detail-value">
+                @s.DoctorName
+                <span class="cb-detail-sub">@s.DoctorSpecialization</span>
+            </dd>
+        </div>
+
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">Seats</dt>
+            <dd class="cb-detail-value cb-tabular-nums">
+                @s.SeatCountLabel
+                <span class="cb-detail-sub">
+                    @(s.IsCancelled
+                        ? "Session cancelled"
+                        : s.IsFull
+                            ? "Session full"
+                            : $"{s.RemainingSeats} {(s.RemainingSeats == 1 ? "seat" : "seats")} remaining")
+                </span>
+            </dd>
+        </div>
+
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">Booking Rules</dt>
+            <dd class="cb-detail-value">
+                @s.Audience.ToDisplayName() &middot; @s.ApprovalMode.ToDisplayName()
+                @if (!s.AllowPatientSelfBooking)
+                {
+                    <span class="cb-detail-sub">Staff booking only</span>
+                }
+            </dd>
+        </div>
+
+        @if (s.IsCancelled && !string.IsNullOrWhiteSpace(s.CancellationReason))
+        {
+            <div class="cb-detail-item cb-detail-item-full">
+                <dt class="cb-detail-label">Cancellation Reason</dt>
+                <dd class="cb-detail-value">@s.CancellationReason</dd>
+            </div>
+        }
+    </dl>
+</div>
+
+@if (!s.IsCancelled && Model.IsFutureSession && !Model.IsDoctor)
+{
+    @if (!s.IsFull && (Model.IsStaffOrAdmin || (s.AllowPatientSelfBooking && Model.AccountPatients.Count > 0)))
+    {
+        <section class="cb-form-card mb-4" aria-labelledby="book-seat-heading">
+            <h2 id="book-seat-heading" class="cb-section-title mb-3">
+                @(Model.IsStaffOrAdmin ? "Add Patient to Session" : "Book a Seat")
+            </h2>
+            <form method="post" asp-page-handler="BookSeat" asp-route-id="@s.Id">
+                @if (Model.IsStaffOrAdmin)
+                {
+                    <div class="mb-3">
+                        <label asp-for="SelectedPatientId" class="form-label">Patient</label>
+                        <select asp-for="SelectedPatientId" asp-items="Model.PatientOptions" class="form-select" required>
+                            <option value="">-- Select Patient --</option>
+                        </select>
+                    </div>
+                }
+                else if (Model.AccountPatients.Count > 1)
+                {
+                    <div class="mb-3">
+                        <label asp-for="SelectedPatientId" class="form-label">Who is this seat for?</label>
+                        <select asp-for="SelectedPatientId" asp-items="Model.PatientOptions" class="form-select"></select>
+                    </div>
+                }
+                else
+                {
+                    <input type="hidden" asp-for="SelectedPatientId" />
+                }
+
+                @if (!Model.IsStaffOrAdmin && Model.EligiblePackages.Count > 0)
+                {
+                    <div class="mb-3">
+                        <label asp-for="PatientPackageId" class="form-label">Use my package (optional)</label>
+                        <select asp-for="PatientPackageId" class="form-select">
+                            <option value="">Do not use a package</option>
+                            @foreach (var pkg in Model.EligiblePackages)
+                            {
+                                <option value="@pkg.Id">@pkg.DisplayLabel</option>
+                            }
+                        </select>
+                    </div>
+                }
+
+                <div class="mb-3">
+                    <label asp-for="Reason" class="form-label">Reason for Visit</label>
+                    <textarea asp-for="Reason" class="form-control" rows="2" required maxlength="500"
+                              placeholder="Briefly share your goals or notes for this session..."></textarea>
+                </div>
+
+                @if (Model.IsStaffOrAdmin)
+                {
+                    <div class="mb-3">
+                        <label asp-for="RuleOverrideReason" class="form-label">Rule Override Reason (optional)</label>
+                        <input asp-for="RuleOverrideReason" class="form-control" maxlength="500"
+                               placeholder="Required only when overriding an audience or notice rule" />
+                    </div>
+                }
+
+                <div class="cb-form-actions">
+                    <button type="submit" class="btn btn-primary">
+                        @(Model.IsStaffOrAdmin ? "Reserve Seat" : "Book My Seat")
+                    </button>
+                </div>
+            </form>
+        </section>
+    }
+    else if (!s.IsFull && !Model.IsStaffOrAdmin && !s.AllowPatientSelfBooking)
+    {
+        <div class="alert alert-info mb-4" role="status">
+            @s.ServiceName can only be booked by clinic staff. Please contact the clinic to reserve a seat.
+        </div>
+    }
+    else if (s.IsFull && !Model.IsStaffOrAdmin && Model.AccountPatients.Count > 0)
+    {
+        <section class="cb-form-card mb-4" aria-labelledby="group-waitlist-heading">
+            <h2 id="group-waitlist-heading" class="cb-section-title mb-2">Session Full — Join Waitlist</h2>
+            <p class="text-muted small mb-3">
+                All @s.Capacity seats are currently taken. Join the waitlist and we will notify you if a seat opens up.
+            </p>
+            <form method="post" asp-page-handler="JoinWaitlist" asp-route-id="@s.Id">
+                @if (Model.AccountPatients.Count > 1)
+                {
+                    <div class="mb-3">
+                        <label asp-for="SelectedPatientId" class="form-label">Who is this for?</label>
+                        <select asp-for="SelectedPatientId" asp-items="Model.PatientOptions" class="form-select"></select>
+                    </div>
+                }
+                else
+                {
+                    <input type="hidden" asp-for="SelectedPatientId" />
+                }
+
+                @if (!Model.IsStaffOrAdmin && Model.EligiblePackages.Count > 0)
+                {
+                    <div class="mb-3">
+                        <label asp-for="PatientPackageId" class="form-label">Use my package (optional)</label>
+                        <select asp-for="PatientPackageId" class="form-select">
+                            <option value="">Do not use a package</option>
+                            @foreach (var pkg in Model.EligiblePackages)
+                            {
+                                <option value="@pkg.Id">@pkg.DisplayLabel</option>
+                            }
+                        </select>
+                    </div>
+                }
+
+                <div class="mb-3">
+                    <label asp-for="Reason" class="form-label">Reason for Visit</label>
+                    <textarea asp-for="Reason" class="form-control" rows="2" required maxlength="500"
+                              placeholder="Enter your reason to join the waitlist..."></textarea>
+                </div>
+
+                <div class="cb-form-actions">
+                    <button type="submit" class="btn btn-outline-primary">Join Waitlist</button>
+                </div>
+            </form>
+        </section>
+    }
+}
+
+@if (Model.CanViewRoster || Model.VisibleSeats.Count > 0)
+{
+    <section class="mb-4" aria-labelledby="session-seats-heading">
+        <div class="cb-section-header">
+            <div class="cb-section-title-group">
+                <h2 id="session-seats-heading" class="cb-section-title">
+                    @(Model.CanViewRoster ? "Booked Seats" : "Your Reserved Seats")
+                </h2>
+                <span class="cb-section-count">@Model.VisibleSeats.Count</span>
+            </div>
+        </div>
+
+        @if (Model.VisibleSeats.Count == 0)
+        {
+            <div class="cb-empty-inline">No seats have been booked for this session yet.</div>
+        }
+        else
+        {
+            <div class="cb-table-card">
+                <div class="table-responsive">
+                    <table class="table cb-table-clean align-middle responsive-cards">
+                        <thead>
+                            <tr>
+                                <th>Reference</th>
+                                <th>Patient</th>
+                                <th>Status</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var seat in Model.VisibleSeats)
+                            {
+                                <tr>
+                                    <td data-label="Reference" class="text-lg-nowrap"><code>@seat.BookingReference</code></td>
+                                    <td data-label="Patient">
+                                        @seat.Patient?.FirstName @seat.Patient?.LastName
+                                        @if (seat.Patient?.IsDependent == true)
+                                        {
+                                            <span class="badge bg-info ms-1">@(seat.Patient.Relationship ?? "Dependent")</span>
+                                        }
+                                    </td>
+                                    <td data-label="Status"><partial name="_AppointmentStatusBadge" model="seat.Status" /></td>
+                                    <td class="text-end text-lg-nowrap actions-cell">
+                                        <div class="cb-table-actions">
+                                            <a asp-page="/Appointments/Details" asp-route-id="@seat.Id" class="btn btn-sm btn-outline-secondary">View Appointment</a>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    </section>
+}
+
+@if (Model.IsStaffOrAdmin && !s.IsCancelled)
+{
+    <section class="cb-danger-card" aria-labelledby="cancel-session-heading">
+        <h2 id="cancel-session-heading" class="cb-danger-card-title">Cancel Group Session</h2>
+        <p class="small text-muted mb-3">
+            Cancelling this session cancels all active seats and notifies every booked attendee.
+        </p>
+        <form method="post" asp-page-handler="CancelSession" asp-route-id="@s.Id" class="row g-3 align-items-end">
+            <div class="col-12 col-md-9">
+                <label asp-for="CancellationReason" class="form-label">Cancellation reason (sent to attendees)</label>
+                <input asp-for="CancellationReason" class="form-control" required maxlength="500"
+                       placeholder="e.g., Doctor called away for an emergency" />
+            </div>
+            <div class="col-12 col-md-3">
+                <button type="submit" class="btn btn-danger w-100"
+                        onclick="return confirm('Cancel this group session and all booked seats?');">
+                    Cancel Session
+                </button>
+            </div>
+        </form>
+    </section>
+}

@@ -10,7 +10,9 @@ public class IndexModel(
     PatientService patientService,
     DoctorService doctorService,
     StaffService staffService,
-    ClinicClock clock) : PageModel
+    ClinicClock clock,
+    FeedbackService? feedbackService = null,
+    TelehealthService? telehealthService = null) : PageModel
 {
     public DateOnly Today { get; private set; }
     public bool IsAdmin { get; private set; }
@@ -28,12 +30,18 @@ public class IndexModel(
     public Doctor? OwnDoctor { get; private set; }
     public List<Appointment> DoctorTodaysAppointments { get; private set; } = [];
     public List<Appointment> DoctorUpcomingAppointments { get; private set; } = [];
+    public DoctorRatingSummary DoctorRatingSummary { get; private set; } = DoctorRatingSummary.Empty;
+    public List<DoctorDashboardFeedbackItem> DoctorFeedbackItems { get; private set; } = [];
 
     // Patient dashboard data
     public Patient? OwnPatient { get; private set; }
     public List<Patient> Dependents { get; private set; } = [];
     public List<Appointment> UpcomingAppointments { get; private set; } = [];
     public List<Appointment> HistoryAppointments { get; private set; } = [];
+    public HashSet<int> FeedbackEligibleAppointmentIds { get; private set; } = [];
+
+    public DateTime ToClinicTime(DateTime utcTime) =>
+        clock.ToClinicTime(new DateTimeOffset(DateTime.SpecifyKind(utcTime, DateTimeKind.Utc)));
 
     public bool CanModify(Appointment appointment) =>
         !IsDoctor && appointmentService.CanModify(appointment, User.IsStaffOrAdmin());
@@ -49,6 +57,9 @@ public class IndexModel(
 
     public bool CanMarkNoShow(Appointment appointment) =>
         (User.IsStaffOrAdmin() || IsDoctor) && appointmentService.CanMarkNoShow(appointment);
+
+    public bool CanJoinOnline(Appointment appointment) =>
+        telehealthService?.CanPatientJoinNow(appointment) ?? false;
 
     public async Task OnGetAsync()
     {
@@ -85,6 +96,11 @@ public class IndexModel(
                 .Where(a => DateOnly.FromDateTime(a.StartTime) > Today && a.Status.IsActive())
                 .OrderBy(a => a.StartTime)
                 .ToList();
+            if (feedbackService is not null)
+            {
+                DoctorRatingSummary = await feedbackService.GetDoctorRatingSummaryAsync(OwnDoctor.Id);
+                DoctorFeedbackItems = await feedbackService.GetDoctorDashboardFeedbackAsync(OwnDoctor.Id);
+            }
             return;
         }
 
@@ -107,6 +123,12 @@ public class IndexModel(
             .Where(a => !a.Status.IsActive() || a.StartTime <= now)
             .OrderByDescending(a => a.StartTime)
             .ToList();
+        if (feedbackService is not null && HistoryAppointments.Count > 0)
+        {
+            FeedbackEligibleAppointmentIds = await feedbackService.GetEligibleAppointmentIdsAsync(
+                HistoryAppointments.Select(a => a.Id).ToList(),
+                userId);
+        }
     }
 
     public async Task<IActionResult> OnPostConfirmAsync(int id)

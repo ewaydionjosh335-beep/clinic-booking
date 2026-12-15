@@ -16,19 +16,26 @@ public class IndexModel(ReportService reportService, ClinicClock clock) : PageMo
     [BindProperty(SupportsGet = true)]
     public DateOnly? To { get; set; }
 
+    [BindProperty(SupportsGet = true)]
+    public int? MinRating { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public string? DoctorSort { get; set; }
+
     public ClinicReportData Report { get; private set; } = null!;
     public DateOnly ClinicToday => clock.Today;
 
     public async Task OnGetAsync()
     {
-        Report = await reportService.GetReportAsync(From, To);
+        DoctorSort = ReportService.NormalizeDoctorSort(DoctorSort);
+        Report = await reportService.GetReportAsync(From, To, MinRating, DoctorSort);
         From = Report.StartDate;
         To = Report.EndDate;
     }
 
     public async Task<IActionResult> OnGetExportCsvAsync()
     {
-        var report = await reportService.GetReportAsync(From, To);
+        var report = await reportService.GetReportAsync(From, To, MinRating, DoctorSort);
         var csv = reportService.BuildSummaryCsv(report);
         var fileName = $"clinicbooking-report-{report.StartDate:yyyyMMdd}-{report.EndDate:yyyyMMdd}.csv";
         return File(Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8", fileName);

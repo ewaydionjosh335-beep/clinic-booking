@@ -1,0 +1,144 @@
+@page
+@using ClinicBooking.Services
+@model ClinicBooking.Pages.Doctors.MyProfileModel
+@{
+    ViewData["Title"] = "My Doctor Profile";
+}
+
+@if (Model.OwnDoctor is null)
+{
+    <section class="cb-state-shell" aria-labelledby="doctor-unlinked-heading">
+        <div class="cb-state-card cb-state-card-warning">
+            <div class="cb-state-badge cb-status-badge cb-status-pending">
+                <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="8" cy="8" r="6" />
+                    <path d="M8 5.2v3.3" />
+                    <path d="M8 11h.01" />
+                </svg>
+                <span>Account Setup Needed</span>
+            </div>
+
+            <h1 id="doctor-unlinked-heading" class="cb-state-title">Doctor profile not linked</h1>
+            <p class="cb-state-copy">
+                Your login account is not yet linked to a clinic doctor profile. Please contact a clinic administrator for assistance.
+            </p>
+
+            <div class="cb-form-actions">
+                <a asp-page="/Index" class="btn btn-primary">Back to Dashboard</a>
+            </div>
+        </div>
+    </section>
+}
+else
+{
+    var feeLabel = DoctorService.FormatFeePhp(Model.OwnDoctor.ConsultationFeePhp);
+
+    <div class="page-header mb-4">
+        <div class="cb-profile-heading">
+            <div class="cb-avatar cb-avatar-lg" aria-hidden="true">@Model.Initials</div>
+            <div>
+                <h1 class="mb-0">My Doctor Profile</h1>
+                <p class="cb-page-subtitle">@Model.OwnDoctor.FullName &middot; @Model.OwnDoctor.Specialization</p>
+            </div>
+        </div>
+        <div class="page-actions">
+            <a asp-page="./Profile" asp-route-id="@Model.OwnDoctor.Id" class="btn btn-outline-primary">View Public Profile</a>
+            <a asp-page="/Account/Notifications" class="btn btn-outline-secondary">Notification Preferences</a>
+            <a asp-page="/Index" class="btn btn-outline-secondary">Back to Dashboard</a>
+        </div>
+    </div>
+
+    <div class="row g-4 align-items-start">
+        <div class="col-lg-8">
+            <div class="cb-form-card">
+                <h2 class="cb-section-title mb-3">Editable Profile Details</h2>
+                <form method="post">
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger mb-4" role="alert"></div>
+
+                    <div class="mb-3">
+                        <label asp-for="Input.Bio" class="form-label">Short Bio</label>
+                        <textarea asp-for="Input.Bio" class="form-control" rows="5" maxlength="@DoctorService.MaxBioLength"
+                                  placeholder="Share your clinical focus, training, and approach to patient care..."></textarea>
+                        <div class="form-text">Maximum @DoctorService.MaxBioLength characters. Displayed on your public doctor profile.</div>
+                        <span asp-validation-for="Input.Bio" class="text-danger small"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Input.LanguagesSpoken" class="form-label">Languages Spoken</label>
+                        <input asp-for="Input.LanguagesSpoken" class="form-control" maxlength="@DoctorService.MaxLanguagesLength"
+                               placeholder="e.g., English, Filipino, Cebuano" />
+                        <div class="form-text">Separate multiple languages with commas.</div>
+                        <span asp-validation-for="Input.LanguagesSpoken" class="text-danger small"></span>
+                    </div>
+
+                    <div class="form-check mb-4">
+                        <input asp-for="Input.AcceptingNewPatients" class="form-check-input" />
+                        <label asp-for="Input.AcceptingNewPatients" class="form-check-label">
+                            Accepting new patients
+                        </label>
+                    </div>
+
+                    <div class="cb-form-actions">
+                        <button type="submit" class="btn btn-primary">Save Profile</button>
+                        <a asp-page="./Profile" asp-route-id="@Model.OwnDoctor.Id" class="btn btn-outline-secondary">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <aside class="cb-detail-card" aria-labelledby="admin-managed-heading">
+                <h2 id="admin-managed-heading" class="cb-section-title mb-2">Clinic-Managed Details</h2>
+                <p class="text-muted small mb-3">Contact a clinic administrator to update these fields.</p>
+
+                <dl class="cb-doctor-meta-list mb-0">
+                    <div class="cb-doctor-meta-row">
+                        <dt>Full Name</dt>
+                        <dd>@Model.OwnDoctor.FullName</dd>
+                    </div>
+                    <div class="cb-doctor-meta-row">
+                        <dt>Specialization</dt>
+                        <dd>@Model.OwnDoctor.Specialization</dd>
+                    </div>
+                    <div class="cb-doctor-meta-row">
+                        <dt>Email</dt>
+                        <dd>@Model.OwnDoctor.Email</dd>
+                    </div>
+                    <div class="cb-doctor-meta-row">
+                        <dt>Consultation Fee</dt>
+                        <dd class="cb-tabular-nums">@(feeLabel ?? "Not listed")</dd>
+                    </div>
+                    <div class="cb-doctor-meta-row">
+                        <dt>Directory Status</dt>
+                        <dd>
+                            @if (Model.OwnDoctor.IsActive)
+                            {
+                                <span class="cb-status-badge cb-status-confirmed">
+                                    <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <circle cx="8" cy="8" r="6" />
+                                        <path d="m5.5 8 1.7 1.7 3.3-3.4" />
+                                    </svg>
+                                    Active
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="cb-status-badge cb-status-cancelled">
+                                    <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <circle cx="8" cy="8" r="6" />
+                                        <path d="M5.5 8h5" />
+                                    </svg>
+                                    Inactive
+                                </span>
+                            }
+                        </dd>
+                    </div>
+                </dl>
+            </aside>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

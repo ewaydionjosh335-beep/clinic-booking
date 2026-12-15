@@ -1,0 +1,278 @@
+@page "{id:int}"
+@using ClinicBooking.Models
+@using ClinicBooking.Services
+@model ClinicBooking.Pages.Doctors.ProfileModel
+@{
+    var doctor = Model.Card.Doctor;
+    var feeLabel = DoctorService.FormatFeePhp(doctor.ConsultationFeePhp);
+    ViewData["Title"] = doctor.FullName;
+}
+
+<div class="page-header mb-4">
+    <div class="cb-profile-heading">
+        <div class="cb-avatar cb-avatar-lg" aria-hidden="true">@Model.Card.Initials</div>
+        <div>
+            <h1 class="mb-1">@doctor.FullName</h1>
+            <p class="cb-page-subtitle mb-2">@doctor.Specialization</p>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                @if (Model.Card.RatingSummary.IsNew)
+                {
+                    <span class="cb-rating-pill cb-rating-pill-new">
+                        <svg class="cb-star-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path d="M12 2.5l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.4l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.5z" />
+                        </svg>
+                        New
+                        <span class="cb-rating-count">(@Model.Card.RatingSummary.ReviewCount @(Model.Card.RatingSummary.ReviewCount == 1 ? "review" : "reviews"))</span>
+                    </span>
+                }
+                else
+                {
+                    <span class="cb-rating-pill" aria-label="Average rating @Model.Card.RatingSummary.DisplayAverage?.ToString("0.0") out of 5 from @Model.Card.RatingSummary.ReviewCount reviews">
+                        <svg class="cb-star-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path d="M12 2.5l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.4l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.5z" />
+                        </svg>
+                        @Model.Card.RatingSummary.DisplayAverage?.ToString("0.0") / 5
+                        <span class="cb-rating-count">(@Model.Card.RatingSummary.ReviewCount @(Model.Card.RatingSummary.ReviewCount == 1 ? "review" : "reviews"))</span>
+                    </span>
+                }
+
+                @if (doctor.AcceptingNewPatients)
+                {
+                    <span class="cb-status-badge cb-status-confirmed">
+                        <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="8" cy="8" r="6" />
+                            <path d="m5.5 8 1.7 1.7 3.3-3.4" />
+                        </svg>
+                        Accepting new patients
+                    </span>
+                }
+                else
+                {
+                    <span class="cb-status-badge cb-status-cancelled">
+                        <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="8" cy="8" r="6" />
+                            <path d="M5.5 8h5" />
+                        </svg>
+                        Not accepting new patients
+                    </span>
+                }
+
+                @if (!doctor.IsActive)
+                {
+                    <span class="cb-status-badge cb-status-noshow">
+                        <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="8" cy="8" r="6" />
+                            <path d="m5.8 5.8 4.4 4.4" />
+                            <path d="m10.2 5.8-4.4 4.4" />
+                        </svg>
+                        Inactive
+                    </span>
+                }
+            </div>
+        </div>
+    </div>
+    <div class="page-actions">
+        @if (Model.CanBook)
+        {
+            <a asp-page="/Appointments/Create" asp-route-doctorId="@doctor.Id" class="btn btn-primary">
+                <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="18" rx="2" />
+                    <line x1="16" y1="2" x2="16" y2="6" />
+                    <line x1="8" y1="2" x2="8" y2="6" />
+                    <line x1="3" y1="10" x2="21" y2="10" />
+                </svg>
+                Book with this doctor
+            </a>
+        }
+        @if (Model.CanEditOwnProfile)
+        {
+            <a asp-page="./MyProfile" class="btn btn-outline-primary">Edit My Profile</a>
+        }
+        @if (Model.CanEditFullProfile)
+        {
+            <a asp-page="./Edit" asp-route-id="@doctor.Id" class="btn btn-outline-primary">Edit Doctor</a>
+            <a asp-page="./Schedule" asp-route-id="@doctor.Id" class="btn btn-outline-secondary">Manage Schedule</a>
+        }
+        <a asp-page="./Directory" class="btn btn-outline-secondary">Back to Directory</a>
+    </div>
+</div>
+
+<div class="row g-4 align-items-start">
+    <div class="col-lg-8">
+        <section class="cb-detail-card mb-4" aria-labelledby="doctor-about-heading">
+            <h2 id="doctor-about-heading" class="cb-section-title mb-3">About</h2>
+            @if (!string.IsNullOrWhiteSpace(doctor.Bio))
+            {
+                <p class="cb-bio-text mb-0">@doctor.Bio</p>
+            }
+            else
+            {
+                <p class="text-muted mb-0">No short bio has been added yet.</p>
+            }
+        </section>
+
+        <section aria-labelledby="doctor-hours-heading">
+            <div class="cb-section-header">
+                <div class="cb-section-title-group">
+                    <h2 id="doctor-hours-heading" class="cb-section-title">Weekly Clinic Hours</h2>
+                    @if (!Model.HasCustomSchedule)
+                    {
+                        <span class="cb-chip">Default clinic hours</span>
+                    }
+                </div>
+            </div>
+
+            <div class="cb-table-card">
+                <div class="table-responsive">
+                    <table class="table cb-table-clean align-middle responsive-cards">
+                        <thead>
+                            <tr>
+                                <th>Day</th>
+                                <th>Working Hours</th>
+                                <th>Break</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var day in Model.WeeklySchedule)
+                            {
+                                <tr>
+                                    <td data-label="Day" class="fw-semibold">@day.DayOfWeek</td>
+                                    <td data-label="Working Hours" class="cb-tabular-nums">
+                                        @if (day.IsWorkingDay)
+                                        {
+                                            @($"{day.StartTime:HH:mm} – {day.EndTime:HH:mm}")
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">Day off</span>
+                                        }
+                                    </td>
+                                    <td data-label="Break" class="cb-tabular-nums">
+                                        @if (day.IsWorkingDay && day.BreakStartTime.HasValue && day.BreakEndTime.HasValue)
+                                        {
+                                            @($"{day.BreakStartTime.Value:HH:mm} – {day.BreakEndTime.Value:HH:mm}")
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">&mdash;</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section class="mt-4" aria-labelledby="doctor-reviews-heading">
+            <div class="cb-section-header">
+                <div class="cb-section-title-group">
+                    <h2 id="doctor-reviews-heading" class="cb-section-title">Patient Feedback</h2>
+                    <span class="cb-section-count">@Model.Card.RatingSummary.ReviewCount</span>
+                </div>
+            </div>
+
+            @if (Model.RecentReviews.Count == 0)
+            {
+                <div class="cb-empty-inline">No public patient comments yet.</div>
+            }
+            else
+            {
+                <div class="d-flex flex-column gap-3">
+                    @foreach (var review in Model.RecentReviews)
+                    {
+                        <article class="cb-review-card">
+                            <div class="cb-review-head">
+                                <span class="cb-rating-pill" aria-label="@review.Rating out of 5 stars">
+                                    <svg class="cb-star-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                        <path d="M12 2.5l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.4l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.5z" />
+                                    </svg>
+                                    @review.Rating / 5
+                                </span>
+                                <span class="fw-semibold small">Verified patient</span>
+                                <span class="text-muted small cb-tabular-nums ms-auto">@Model.ToClinicTime(review.CreatedAtUtc).ToString("MMM d, yyyy")</span>
+                            </div>
+                            <p class="cb-bio-text mb-0 mt-2">@review.Comment</p>
+                        </article>
+                    }
+                </div>
+            }
+        </section>
+    </div>
+
+    <div class="col-lg-4">
+        <aside class="cb-detail-card cb-profile-sidebar" aria-label="Doctor booking details">
+            <h2 class="cb-section-title mb-3">Visit Summary</h2>
+
+            <dl class="cb-doctor-meta-list mb-3">
+                <div class="cb-doctor-meta-row">
+                    <dt>Patient Rating</dt>
+                    <dd class="cb-tabular-nums fw-semibold">
+                        @if (Model.Card.RatingSummary.IsNew)
+                        {
+                            <span>New</span>
+                            <span class="text-muted fw-normal small">(@Model.Card.RatingSummary.ReviewCount @(Model.Card.RatingSummary.ReviewCount == 1 ? "review" : "reviews"))</span>
+                        }
+                        else
+                        {
+                            <span>@Model.Card.RatingSummary.DisplayAverage?.ToString("0.0") / 5</span>
+                            <span class="text-muted fw-normal small">(@Model.Card.RatingSummary.ReviewCount @(Model.Card.RatingSummary.ReviewCount == 1 ? "review" : "reviews"))</span>
+                        }
+                    </dd>
+                </div>
+
+                <div class="cb-doctor-meta-row">
+                    <dt>Consultation Fee</dt>
+                    <dd class="cb-tabular-nums fw-semibold">@(feeLabel ?? "Not listed")</dd>
+                </div>
+
+                <div class="cb-doctor-meta-row">
+                    <dt>Languages Spoken</dt>
+                    <dd>
+                        @if (Model.Card.Languages.Count > 0)
+                        {
+                            <div class="cb-chip-list">
+                                @foreach (var lang in Model.Card.Languages)
+                                {
+                                    <span class="cb-chip">@lang</span>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <span class="text-muted">Not specified</span>
+                        }
+                    </dd>
+                </div>
+
+                <div class="cb-doctor-meta-row">
+                    <dt>Next Available Slot</dt>
+                    <dd class="cb-tabular-nums">
+                        @if (Model.Card.NextAvailableSlot is not null)
+                        {
+                            <span class="fw-semibold">
+                                @Model.Card.NextAvailableSlot.Start.ToString("ddd, MMM d, yyyy · HH:mm")
+                            </span>
+                        }
+                        else if (!doctor.IsActive)
+                        {
+                            <span class="text-muted">Doctor is inactive</span>
+                        }
+                        else
+                        {
+                            <span class="text-muted">No openings in booking window</span>
+                        }
+                    </dd>
+                </div>
+            </dl>
+
+            @if (Model.CanBook)
+            {
+                <a asp-page="/Appointments/Create" asp-route-doctorId="@doctor.Id" class="btn btn-primary w-100">
+                    Book with this doctor
+                </a>
+            }
+        </aside>
+    </div>
+</div>

@@ -1,4 +1,5 @@
 @page "{id:int}"
+@using ClinicBooking.Models
 @model ClinicBooking.Pages.ClinicServices.EditModel
 @{
     ViewData["Title"] = "Edit Service";
@@ -7,7 +8,7 @@
 <div class="page-header mb-4">
     <div>
         <h1 class="mb-0">Edit Clinic Service</h1>
-        <p class="cb-page-subtitle">Update service details without altering existing appointments.</p>
+        <p class="cb-page-subtitle">Update service details and booking rules without altering existing appointments.</p>
     </div>
     <div class="page-actions">
         <a asp-page="./Index" class="btn btn-outline-secondary">Back to Services</a>
@@ -15,23 +16,119 @@
 </div>
 
 <div class="row">
-    <div class="col-lg-8 col-xl-6">
+    <div class="col-lg-9 col-xl-8">
         <div class="cb-form-card">
             <form method="post">
                 <div asp-validation-summary="ModelOnly" class="alert alert-danger mb-4" role="alert"></div>
                 <input type="hidden" asp-for="Service.Id" />
 
-                <div class="mb-3">
-                    <label asp-for="Service.Name" class="form-label">Service Name</label>
-                    <input asp-for="Service.Name" class="form-control" />
-                    <span asp-validation-for="Service.Name" class="text-danger"></span>
+                <div class="row g-3 mb-3">
+                    <div class="col-12 col-md-8">
+                        <label asp-for="Service.Name" class="form-label">Service Name</label>
+                        <input asp-for="Service.Name" class="form-control" />
+                        <span asp-validation-for="Service.Name" class="text-danger"></span>
+                    </div>
+
+                    <div class="col-12 col-md-4">
+                        <label asp-for="Service.DurationMinutes" class="form-label">Duration (minutes)</label>
+                        <input asp-for="Service.DurationMinutes" type="number" min="15" max="120" step="5" class="form-control" />
+                        <span asp-validation-for="Service.DurationMinutes" class="text-danger"></span>
+                        <div class="form-text">15 to 120 minutes.</div>
+                    </div>
                 </div>
 
-                <div class="mb-3">
-                    <label asp-for="Service.DurationMinutes" class="form-label">Duration (minutes)</label>
-                    <input asp-for="Service.DurationMinutes" type="number" min="15" max="120" step="5" class="form-control" />
-                    <span asp-validation-for="Service.DurationMinutes" class="text-danger"></span>
-                    <div class="form-text">Between 15 and 120 minutes. Changing duration does not alter existing appointments.</div>
+                <h2 class="cb-section-title mt-4 mb-3">Booking Rules</h2>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-12 col-md-4">
+                        <label asp-for="Service.Mode" class="form-label">Visit Mode</label>
+                        <select asp-for="Service.Mode" class="form-select">
+                            <option value="@ServiceMode.InPerson">In-person</option>
+                            <option value="@ServiceMode.Online">Online (link-based)</option>
+                        </select>
+                        <div class="form-text">Online visits use an https meeting link and skip the physical queue.</div>
+                    </div>
+
+                    <div class="col-12 col-md-4">
+                        <label asp-for="Service.Audience" class="form-label">Patient Audience</label>
+                        <select asp-for="Service.Audience" class="form-select">
+                            <option value="@ServiceAudience.Anyone">Anyone</option>
+                            <option value="@ServiceAudience.NewPatientsOnly">New patients only</option>
+                            <option value="@ServiceAudience.ReturningPatientsOnly">Returning patients only</option>
+                        </select>
+                        <div class="form-text">Returning means at least one Completed visit for that patient record.</div>
+                    </div>
+
+                    <div class="col-12 col-md-4">
+                        <label asp-for="Service.ApprovalMode" class="form-label">Approval Mode</label>
+                        <select asp-for="Service.ApprovalMode" class="form-select">
+                            <option value="@ServiceApprovalMode.StaffApproval">Needs staff approval</option>
+                            <option value="@ServiceApprovalMode.AutoConfirm">Confirms automatically</option>
+                        </select>
+                        <div class="form-text">Auto-confirm creates patient bookings as Confirmed immediately.</div>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-12 col-md-4">
+                        <label asp-for="Service.MinimumNoticeMinutesOverride" class="form-label">Min Notice Override (min)</label>
+                        <input asp-for="Service.MinimumNoticeMinutesOverride" type="number" min="0" max="43200" class="form-control"
+                               placeholder="Default (@Model.DefaultNoticeLabel)" />
+                        <span asp-validation-for="Service.MinimumNoticeMinutesOverride" class="text-danger"></span>
+                        <div class="form-text">Blank uses global default (@Model.DefaultNoticeLabel).</div>
+                    </div>
+
+                    <div class="col-12 col-md-4">
+                        <label asp-for="Service.MaxAdvanceDaysOverride" class="form-label">Max Advance Days Override</label>
+                        <input asp-for="Service.MaxAdvanceDaysOverride" type="number" min="1" max="365" class="form-control"
+                               placeholder="Default (@Model.DefaultMaxAdvanceDays days)" />
+                        <span asp-validation-for="Service.MaxAdvanceDaysOverride" class="text-danger"></span>
+                        <div class="form-text">Blank uses global default (@Model.DefaultMaxAdvanceDays days).</div>
+                    </div>
+
+                    <div class="col-12 col-md-4">
+                        <label asp-for="Service.MaxActiveBookingsPerPatient" class="form-label">Active Booking Limit</label>
+                        <input asp-for="Service.MaxActiveBookingsPerPatient" type="number" min="1" max="100" class="form-control"
+                               placeholder="No limit" />
+                        <span asp-validation-for="Service.MaxActiveBookingsPerPatient" class="text-danger"></span>
+                        <div class="form-text">Max open bookings per patient for this service.</div>
+                    </div>
+                </div>
+
+                @if (Model.AllDoctors.Count > 0)
+                {
+                    <fieldset class="mb-3">
+                        <legend class="form-label">Doctors Offering This Service</legend>
+                        <div class="form-text mb-2">Leave all unchecked to allow every active doctor.</div>
+                        <div class="cb-checkbox-grid">
+                            @foreach (var doc in Model.AllDoctors)
+                            {
+                                var cbId = $"doc_{doc.Id}";
+                                <label for="@cbId" class="cb-checkbox-tile">
+                                    <input id="@cbId"
+                                           type="checkbox"
+                                           name="SelectedDoctorIds"
+                                           value="@doc.Id"
+                                           class="form-check-input"
+                                           checked="@Model.SelectedDoctorIds.Contains(doc.Id)" />
+                                    <span>
+                                        <span class="fw-semibold">@doc.FullName</span>
+                                        <span class="text-muted small d-block">@doc.Specialization@(!doc.IsActive ? " (Inactive)" : "")</span>
+                                    </span>
+                                </label>
+                            }
+                        </div>
+                    </fieldset>
+                }
+
+                <div class="form-check mb-2">
+                    <input asp-for="Service.IsGroupService" class="form-check-input" />
+                    <label asp-for="Service.IsGroupService" class="form-check-label">Group service (patients book seats in scheduled group sessions)</label>
+                </div>
+
+                <div class="form-check mb-2">
+                    <input asp-for="Service.AllowPatientSelfBooking" class="form-check-input" />
+                    <label asp-for="Service.AllowPatientSelfBooking" class="form-check-label">Allow patient self-booking (uncheck for Staff/Admin only)</label>
                 </div>
 
                 <div class="form-check mb-3">

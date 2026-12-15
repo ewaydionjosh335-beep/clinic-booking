@@ -30,13 +30,16 @@
                 Book Appointment
             </a>
             <a asp-page="/Calendar/Index" class="btn btn-outline-secondary">Staff Calendar</a>
+            <a asp-page="/GroupSessions/Index" class="btn btn-outline-secondary">Group Sessions</a>
             <a asp-page="/Queue/Index" class="btn btn-outline-secondary">Waiting Queue</a>
+            <a asp-page="/Packages/Index" class="btn btn-outline-secondary">Packages</a>
             <a asp-page="/Patients/Create" class="btn btn-outline-secondary">Add Patient</a>
             @if (Model.IsAdmin)
             {
                 <a asp-page="/Reports/Index" class="btn btn-outline-secondary">Reports</a>
                 <a asp-page="/Doctors/Create" class="btn btn-outline-secondary">Add Doctor</a>
             }
+            <a asp-page="/Account/Notifications" class="btn btn-outline-secondary">Notifications</a>
         </div>
     </div>
 
@@ -348,6 +351,8 @@ else if (Model.IsDoctor)
                 <a asp-page="/Queue/Index" class="btn btn-primary">My Queue</a>
                 <a asp-page="/Calendar/Index" class="btn btn-outline-secondary">My Calendar</a>
                 <a asp-page="/Appointments/Index" class="btn btn-outline-secondary">My Appointments</a>
+                <a asp-page="/Doctors/MyProfile" class="btn btn-outline-secondary">My Profile</a>
+                <a asp-page="/Account/Notifications" class="btn btn-outline-secondary">Notifications</a>
             </div>
         </div>
 
@@ -405,7 +410,13 @@ else if (Model.IsDoctor)
                                         </td>
                                         <td data-label="Service & Reason" class="cb-cell-reason">
                                             <div class="cb-cell-stack">
-                                                <div class="fw-semibold">@(appt.ClinicService?.Name ?? "Custom visit")</div>
+                                                <div class="fw-semibold">
+                                                    @(appt.ClinicService?.Name ?? "Custom visit")
+                                                    @if (appt.IsOnline)
+                                                    {
+                                                        <span class="badge bg-info ms-1">Online</span>
+                                                    }
+                                                </div>
                                                 <div class="text-muted small">@appt.Reason</div>
                                             </div>
                                         </td>
@@ -499,7 +510,13 @@ else if (Model.IsDoctor)
                                         </td>
                                         <td data-label="Service & Reason" class="cb-cell-reason">
                                             <div class="cb-cell-stack">
-                                                <div class="fw-semibold">@(appt.ClinicService?.Name ?? "Custom visit")</div>
+                                                <div class="fw-semibold">
+                                                    @(appt.ClinicService?.Name ?? "Custom visit")
+                                                    @if (appt.IsOnline)
+                                                    {
+                                                        <span class="badge bg-info ms-1">Online</span>
+                                                    }
+                                                </div>
                                                 <div class="text-muted small">@appt.Reason</div>
                                             </div>
                                         </td>
@@ -538,6 +555,76 @@ else if (Model.IsDoctor)
                 </div>
             }
         </section>
+
+        <section aria-labelledby="doctor-feedback-heading">
+            <div class="cb-section-header">
+                <div class="cb-section-title-group">
+                    <h2 id="doctor-feedback-heading" class="cb-section-title">Recent Patient Feedback</h2>
+                    <span class="cb-section-count">@Model.DoctorRatingSummary.ReviewCount</span>
+                </div>
+                @if (Model.DoctorRatingSummary.IsNew)
+                {
+                    <span class="cb-rating-pill cb-rating-pill-new">
+                        <svg class="cb-star-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path d="M12 2.5l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.4l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.5z" />
+                        </svg>
+                        New
+                    </span>
+                }
+                else
+                {
+                    <span class="cb-rating-pill">
+                        <svg class="cb-star-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path d="M12 2.5l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.4l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.5z" />
+                        </svg>
+                        @Model.DoctorRatingSummary.DisplayAverage?.ToString("0.0") / 5 (@Model.DoctorRatingSummary.ReviewCount reviews)
+                    </span>
+                }
+            </div>
+
+            @if (Model.DoctorFeedbackItems.Count == 0)
+            {
+                <div class="cb-empty-inline">
+                    No post-visit feedback has been submitted for your appointments yet.
+                </div>
+            }
+            else
+            {
+                <div class="d-flex flex-column gap-3">
+                    @foreach (var fb in Model.DoctorFeedbackItems)
+                    {
+                        <article class="cb-review-card">
+                            <div class="cb-review-head">
+                                <span class="cb-rating-pill" aria-label="@fb.Rating out of 5 stars">
+                                    <svg class="cb-star-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                        <path d="M12 2.5l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.4l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.5z" />
+                                    </svg>
+                                    @fb.Rating / 5
+                                </span>
+                                <span class="fw-semibold small">Verified patient</span>
+                                @if (!string.IsNullOrWhiteSpace(fb.ServiceName))
+                                {
+                                    <span class="text-muted small">&middot; @fb.ServiceName</span>
+                                }
+                                <span class="text-muted small cb-tabular-nums ms-auto">@Model.ToClinicTime(fb.CreatedAtUtc).ToString("MMM d, yyyy")</span>
+                            </div>
+                            @if (fb.IsHidden)
+                            {
+                                <p class="text-muted small mb-0 mt-2">Comment hidden by clinic administrator.</p>
+                            }
+                            else if (!string.IsNullOrWhiteSpace(fb.VisibleComment))
+                            {
+                                <p class="cb-bio-text mb-0 mt-2">@fb.VisibleComment</p>
+                            }
+                            else
+                            {
+                                <p class="text-muted small mb-0 mt-2">No written comment included.</p>
+                            }
+                        </article>
+                    }
+                </div>
+            }
+        </section>
     }
 }
 else if (Model.OwnPatient is null)
@@ -571,9 +658,13 @@ else
                 </svg>
                 Book Appointment
             </a>
+            <a asp-page="/Doctors/Directory" class="btn btn-outline-secondary">Find a Doctor</a>
+            <a asp-page="/GroupSessions/Index" class="btn btn-outline-secondary">Group Sessions</a>
             <a asp-page="/Account/Family" class="btn btn-outline-secondary">Family (@Model.Dependents.Count)</a>
             <a asp-page="/Waitlist/Index" class="btn btn-outline-secondary">Waitlist</a>
+            <a asp-page="/Packages/MyPackages" class="btn btn-outline-secondary">My Packages</a>
             <a asp-page="/Patients/Details" asp-route-id="@Model.OwnPatient.Id" class="btn btn-outline-secondary">My Profile</a>
+            <a asp-page="/Account/Notifications" class="btn btn-outline-secondary">Notifications</a>
         </div>
     </div>
 
@@ -606,11 +697,25 @@ else
                         </li>
                         <li>
                             <span>Service: <strong>@(nextAppointment.ClinicService?.Name ?? "General Visit")</strong></span>
+                            @if (nextAppointment.IsOnline)
+                            {
+                                <span class="badge bg-info ms-1">Online</span>
+                            }
                         </li>
+                        @if (nextAppointment.IsOnline && string.IsNullOrWhiteSpace(nextAppointment.MeetingLink))
+                        {
+                            <li>
+                                <span class="text-muted">@ClinicBooking.Services.TelehealthService.MissingLinkMessage</span>
+                            </li>
+                        }
                     </ul>
                 </div>
 
                 <div class="cb-next-visit-actions">
+                    @if (Model.CanJoinOnline(nextAppointment) && !string.IsNullOrWhiteSpace(nextAppointment.MeetingLink))
+                    {
+                        <a href="@nextAppointment.MeetingLink" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">Join Online Visit</a>
+                    }
                     <a asp-page="/Appointments/Details" asp-route-id="@nextAppointment.Id" class="btn btn-outline-secondary btn-sm">View Details</a>
                     @if (nextAppointment.Status == AppointmentStatus.Confirmed)
                     {
@@ -779,6 +884,10 @@ else
                                 </td>
                                 <td class="text-end text-nowrap actions-cell">
                                     <div class="cb-table-actions">
+                                        @if (Model.FeedbackEligibleAppointmentIds.Contains(appt.Id))
+                                        {
+                                            <a asp-page="/Appointments/Details" asp-route-id="@appt.Id" asp-fragment="feedback" class="btn btn-sm btn-outline-primary">Leave Feedback</a>
+                                        }
                                         <a asp-page="/Appointments/Details" asp-route-id="@appt.Id" class="btn btn-sm btn-outline-secondary">View</a>
                                     </div>
                                 </td>

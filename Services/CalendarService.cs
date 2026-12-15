@@ -21,8 +21,26 @@ public enum UnavailableBlockKind
 public enum CalendarAgendaItemKind
 {
     Appointment,
+    GroupSession,
     Unavailable,
     OpenSlot
+}
+
+public record CalendarGroupSessionItem(
+    int Id,
+    int DoctorId,
+    string ServiceName,
+    DateTime StartTime,
+    DateTime EndTime,
+    int BookedCount,
+    int Capacity,
+    bool IsCancelled,
+    int StartRow,
+    int RowSpan,
+    bool IsCompact)
+{
+    public string SeatCountLabel => $"{BookedCount} of {Capacity}";
+    public bool IsFull => BookedCount >= Capacity;
 }
 
 public record CalendarAppointmentItem(
@@ -63,7 +81,8 @@ public record CalendarAgendaItem(
     TimeOnly EndTime,
     CalendarAppointmentItem? Appointment = null,
     CalendarUnavailableBlock? Unavailable = null,
-    bool IsBookable = false);
+    bool IsBookable = false,
+    CalendarGroupSessionItem? GroupSession = null);
 
 public record CalendarColumn(
     DateOnly Date,
@@ -77,7 +96,11 @@ public record CalendarColumn(
     IReadOnlyList<CalendarAppointmentItem> Appointments,
     IReadOnlyList<CalendarUnavailableBlock> UnavailableBlocks,
     IReadOnlyList<CalendarEmptySlot> EmptySlots,
-    IReadOnlyList<CalendarAgendaItem> AgendaItems);
+    IReadOnlyList<CalendarAgendaItem> AgendaItems,
+    IReadOnlyList<CalendarGroupSessionItem>? GroupSessions = null)
+{
+    public IReadOnlyList<CalendarGroupSessionItem> Sessions => GroupSessions ?? [];
+}
 
 public record CalendarTimeLabel(
     TimeOnly Time,
@@ -218,6 +241,7 @@ public class CalendarService(
             .Include(a => a.Patient)
             .Include(a => a.ClinicService)
             .Where(a =>
+                a.GroupSessionId == null &&
                 targetDoctorIds.Contains(a.DoctorId) &&
                 a.StartTime >= rangeStartDateTime &&
                 a.StartTime < rangeEndExclusive);
@@ -230,6 +254,25 @@ public class CalendarService(
         var appointments = await appointmentsQuery
             .OrderBy(a => a.StartTime)
             .ThenBy(a => a.Id)
+            .ToListAsync();
+
+        var groupSessionsQuery = db.GroupSessions
+            .AsNoTracking()
+            .Include(g => g.ClinicService)
+            .Include(g => g.Appointments)
+            .Where(g =>
+                targetDoctorIds.Contains(g.DoctorId) &&
+                g.StartTime >= rangeStartDateTime &&
+                g.StartTime < rangeEndExclusive);
+
+        if (!includeCancelled)
+        {
+            groupSessionsQuery = groupSessionsQuery.Where(g => !g.IsCancelled);
+        }
+
+        var groupSessions = await groupSessionsQuery
+            .OrderBy(g => g.StartTime)
+            .ThenBy(g => g.Id)
             .ToListAsync();
 
         var holidaysByDate = await db.ClinicHolidays
@@ -262,6 +305,10 @@ public class CalendarService(
             .GroupBy(a => (a.DoctorId, Date: DateOnly.FromDateTime(a.StartTime)))
             .ToDictionary(g => g.Key, g => g.ToList());
 
+        var sessionsByDoctorAndDate = groupSessions
+            .GroupBy(g => (g.DoctorId, Date: DateOnly.FromDateTime(g.StartTime)))
+            .ToDictionary(g => g.Key, g => g.ToList());
+
         var columns = new List<CalendarColumn>();
 
         if (mode == CalendarViewMode.Day)
@@ -278,7 +325,8 @@ public class CalendarService(
                     holidaysByDate: holidaysByDate,
                     leavesByDoctor: leavesByDoctor,
                     schedulesByDoctor: schedulesByDoctor,
-                    appointmentsByDoctorAndDate: appointmentsByDoctorAndDate));
+                    appointmentsByDoctorAndDate: appointmentsByDoctorAndDate,
+                    sessionsByDoctorAndDate: sessionsByDoctorAndDate));
             }
         }
         else if (selectedDoctor is not null)
@@ -295,7 +343,8 @@ public class CalendarService(
                     holidaysByDate: holidaysByDate,
                     leavesByDoctor: leavesByDoctor,
                     schedulesByDoctor: schedulesByDoctor,
-                    appointmentsByDoctorAndDate: appointmentsByDoctorAndDate));
+                    appointmentsByDoctorAndDate: appointmentsByDoctorAndDate,
+                    sessionsByDoctorAndDate: sessionsByDoctorAndDate));
             }
         }
 
@@ -416,7 +465,8 @@ public class CalendarService(
         Dictionary<DateOnly, ClinicHoliday> holidaysByDate,
         Dictionary<int, List<DoctorLeave>> leavesByDoctor,
         Dictionary<int, IReadOnlyList<DoctorSchedule>> schedulesByDoctor,
-        Dictionary<(int DoctorId, DateOnly Date), List<Appointment>> appointmentsByDoctorAndDate)
+        Dictionary<(int DoctorId, DateOnly Date), List<Appointment>> appointmentsByDoctorAndDate,
+        Dictionary<(int DoctorId, DateOnly Date), List<GroupSession>> sessionsByDoctorAndDate)
     {
         holidaysByDate.TryGetValue(date, out var holiday);
 
@@ -447,8 +497,16 @@ public class CalendarService(
             .Select(ToAppointmentItem)
             .ToList();
 
-        var emptySlots = BuildEmptySlots(date, doctor.Id, unavailableBlocks, appointmentItems, now);
-        var agendaItems = BuildAgendaItems(unavailableBlocks, appointmentItems, emptySlots);
+        var rawSessions = sessionsByDoctorAndDate.TryGetValue((doctor.Id, date), out var sessList)
+            ? sessList
+            : [];
+
+        var sessionItems = rawSessions
+            .Select(ToGroupSessionItem)
+            .ToList();
+
+        var emptySlots = BuildEmptySlots(date, doctor.Id, unavailableBlocks, appointmentItems, sessionItems, now);
+        var agendaItems = BuildAgendaItems(unavailableBlocks, appointmentItems, sessionItems, emptySlots);
 
         return new CalendarColumn(
             Date: date,
@@ -462,7 +520,8 @@ public class CalendarService(
             Appointments: appointmentItems,
             UnavailableBlocks: unavailableBlocks,
             EmptySlots: emptySlots,
-            AgendaItems: agendaItems);
+            AgendaItems: agendaItems,
+            GroupSessions: sessionItems);
     }
 
     private List<CalendarEmptySlot> BuildEmptySlots(
@@ -470,6 +529,7 @@ public class CalendarService(
         int doctorId,
         IReadOnlyList<CalendarUnavailableBlock> unavailableBlocks,
         IReadOnlyList<CalendarAppointmentItem> appointments,
+        IReadOnlyList<CalendarGroupSessionItem> sessions,
         DateTime now)
     {
         // Minimum duration from AvailabilityService / clinic rules keeps slot checks consistent.
@@ -505,6 +565,13 @@ public class CalendarService(
                 continue;
             }
 
+            var overlapsGroupSession = sessions.Any(s =>
+                AvailabilityService.Overlaps(slotStartDt, slotEndDt, s.StartTime, s.EndTime));
+            if (overlapsGroupSession)
+            {
+                continue;
+            }
+
             var isFuture = slotStartDt > now;
             var hasRoomBeforeClose = slotStartDt.Add(minBookingDuration) <= clinicCloseDt || slotStartDt.Add(slotStep) <= clinicCloseDt;
             var isBookable = isFuture && hasRoomBeforeClose;
@@ -525,6 +592,7 @@ public class CalendarService(
     private static List<CalendarAgendaItem> BuildAgendaItems(
         IReadOnlyList<CalendarUnavailableBlock> unavailableBlocks,
         IReadOnlyList<CalendarAppointmentItem> appointments,
+        IReadOnlyList<CalendarGroupSessionItem> sessions,
         IReadOnlyList<CalendarEmptySlot> emptySlots)
     {
         var items = new List<CalendarAgendaItem>();
@@ -545,6 +613,15 @@ public class CalendarService(
                 TimeOnly.FromDateTime(appt.StartTime),
                 TimeOnly.FromDateTime(appt.EndTime),
                 Appointment: appt));
+        }
+
+        foreach (var session in sessions)
+        {
+            items.Add(new CalendarAgendaItem(
+                CalendarAgendaItemKind.GroupSession,
+                TimeOnly.FromDateTime(session.StartTime),
+                TimeOnly.FromDateTime(session.EndTime),
+                GroupSession: session));
         }
 
         // Collapse contiguous bookable empty slots into readable open windows for mobile agenda view.
@@ -586,6 +663,29 @@ public class CalendarService(
             .OrderBy(i => i.StartTime)
             .ThenBy(i => i.Kind == CalendarAgendaItemKind.Unavailable ? 0 : i.Kind == CalendarAgendaItemKind.Appointment ? 1 : 2)
             .ToList();
+    }
+
+    private static CalendarGroupSessionItem ToGroupSessionItem(GroupSession session)
+    {
+        var (startRow, rowSpan) = ToGridRange(
+            TimeOnly.FromDateTime(session.StartTime),
+            TimeOnly.FromDateTime(session.EndTime));
+
+        var bookedCount = session.Appointments.Count(a => a.Status != AppointmentStatus.Cancelled);
+        var serviceName = session.ClinicService?.Name ?? "Group Session";
+
+        return new CalendarGroupSessionItem(
+            Id: session.Id,
+            DoctorId: session.DoctorId,
+            ServiceName: serviceName,
+            StartTime: session.StartTime,
+            EndTime: session.EndTime,
+            BookedCount: bookedCount,
+            Capacity: session.Capacity,
+            IsCancelled: session.IsCancelled,
+            StartRow: startRow,
+            RowSpan: rowSpan,
+            IsCompact: rowSpan <= 1);
     }
 
     private static CalendarAppointmentItem ToAppointmentItem(Appointment appt)

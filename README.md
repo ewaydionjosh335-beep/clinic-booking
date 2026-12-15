@@ -1,6 +1,6 @@
 # ClinicBooking
 
-ClinicBooking is a **local clinic booking and operations prototype** built with ASP.NET Core Razor Pages, EF Core, SQLite, ASP.NET Core Identity, MailKit, and Bootstrap 5. It models day-to-day clinic scheduling and operations across **Admin**, **Staff**, **Doctor**, and **Patient** roles — including `Asia/Manila` time zone handling, doctor schedules and breaks, leave and clinic holidays, service-based slot booking, staff day/week calendars, check-in and live waiting queues, family dependents, waitlists, `.ics` calendar exports, automated 24-hour reminders, and Admin analytics reports.
+ClinicBooking is a **local clinic booking and operations prototype** built with ASP.NET Core Razor Pages, EF Core, SQLite, ASP.NET Core Identity, MailKit, and Bootstrap 5. It models day-to-day clinic scheduling and patient experience across **Admin**, **Staff**, **Doctor**, and **Patient** roles — including `Asia/Manila` time zone handling, doctor profiles and searchable directory, post-visit ratings and moderation, per-service booking rules, group sessions, link-based telehealth visits, offline session packages, per-role notification preferences, doctor schedules and breaks, leave and clinic holidays, service-based slot booking, staff day/week calendars, check-in and live waiting queues, family dependents, waitlists, `.ics` calendar exports, automated 24-hour reminders, and Admin analytics reports.
 
 *Built with AI assistance as a full-stack ASP.NET Core portfolio project.*
 
@@ -16,7 +16,14 @@ ClinicBooking is a **local clinic booking and operations prototype** built with 
   - **Add to Calendar:** Confirmed appointments provide an RFC 5545 `.ics` download with `Asia/Manila` `VTIMEZONE`, unique `UID`, clinic name, and booking reference.
   - **Family Members (`/Account/Family`):** Patient accounts can add dependents (child, parent, spouse, etc.) without separate logins, choose **"Who is this for?"** when booking, and manage only their own profile and dependents. Reminders and notifications always route to the account's email, while Staff can see which account a dependent belongs to.
   - **Waitlist (`/Waitlist`):** When no slots are open for a doctor, service, and date, patients can join the waitlist. Cancellations or declines notify every matching waitlist entry whose service duration fits the freed slot; first to book wins under existing conflict checks. Entries expire automatically when the clinic date passes, and patients can leave the waitlist anytime.
-- **Admin Reports (`/Reports`):** Admin-only operational analytics with a date range filter (default: last 30 days in clinic time) and quick presets (7d, 30d, 90d). Displays summary KPI cards (total appointments, completion/cancellation/no-show rates), average and longest waiting times from check-in data, four inline SVG / CSS charts (appointments per day or week, status breakdown, busiest weekday × hour heatmap, doctor utilization), accessible HTML table alternatives, empty states, and a PII-free CSV export of all summary tables.
+- **Admin Reports (`/Reports`):** Admin-only operational analytics with a date range filter (default: last 30 days in clinic time) and quick presets (7d, 30d, 90d). Displays summary KPI cards (total appointments, completion/cancellation/no-show rates, average rating), average and longest waiting times from check-in data, four inline SVG / CSS charts (appointments per day or week, status breakdown, busiest weekday × hour heatmap, doctor utilization), accessible HTML table alternatives, empty states, and a PII-free CSV export of all summary tables. **Note on group sessions:** Each booked seat in a group session is stored as an individual `Appointment` and counts as one appointment in the reports.
+- **Doctor Profiles & Search Directory (`/Doctors/Directory`, `/Doctors/Profile/{id}`, `/Doctors/MyProfile`):** Doctors include a short bio (up to 600 chars), languages spoken, optional consultation fee (PHP), an "accepting new patients" flag, and initials avatars. Admin edits all fields; doctors edit only their own bio, languages, and accepting-new-patients flag. Logged-in users search active doctors by name and filter by specialty, language, minimum rating, sort order, and "has openings in the next 7 days", with page-scoped next available slot calculation and a "Book with this doctor" shortcut.
+- **Ratings & Post-Visit Feedback (`/Feedback`):** After an appointment becomes `Completed`, its patient (or dependent's guardian) can submit one 1–5 star rating and optional comment (up to 500 chars) within 14 days, triggered by a post-visit feedback notification. Doctor profiles display `"New"` until 3 reviews exist, then show the average rating, review count, and recent visible comments labeled `"Verified patient"`. Doctors view their own feedback on the dashboard (read-only); Admin moderates all feedback with audited hide/unhide reasons and filters/sorts doctor ratings in `/Reports`.
+- **Per-Service Booking Rules (`/ClinicServices`):** Admin configures each service with patient audience (`Anyone`, `New patients only`, or `Returning patients only` evaluated per patient record), allowed doctors, minimum-notice and maximum-advance overrides, approval mode (`Needs staff approval` vs `Confirms automatically`), patient self-booking on/off, and an optional active-booking cap per patient. Enforced server-side during slot lookup and inside the booking transaction; Staff/Admin can override audience or notice rules only by entering a reason recorded in Status History.
+- **Group Appointments (`/GroupSessions`):** Admin and Staff can schedule multi-seat group sessions for services marked as group services, view seat counts (`2 of 8`) on Staff and Doctor calendars, and cancel sessions (automatically cancelling all seats and notifying attendees). Patients and family dependents book individual seats subject to serialized capacity, one-seat-per-patient-per-session, and existing overlap rules; full sessions offer the waitlist. Each checked-in seat appears as its own appointment on the queue board. **Note on reports:** Each booked seat in a group session is stored as an individual `Appointment` and counts as one appointment in the reports.
+- **Telehealth (Link-Based):** Services support `In-person` or `Online` mode. Doctors and Staff attach a validated `https` meeting link (max 500 chars, never written to logs) visible only to that appointment's patient/guardian, doctor, Staff, and Admin. Patients see a **Join** button only when `Confirmed` from 15 minutes before start until end time; missing links show `"The doctor will add the link soon"` and trigger a 24-hour reminder to the doctor. Online visits skip the physical queue board (`Confirmed -> In Consultation -> Completed` directly, with the same No-Show grace rule).
+- **Packages & Memberships (`/Packages`, `/Packages/Templates`, `/Packages/MyPackages`):** Admin defines package templates (name, session count, validity days, covered services, active flag). Staff and Admin assign packages to individual patient records after offline payment, recording who assigned them and when. Patients view remaining sessions and expiry dates and can select **"Use my package"** during booking; sessions are reserved on booking (serialized inside the transaction), consumed on `Completed`, released on `Cancelled`/`Declined`, and preserved on `No-Show` by default (`Clinic:ConsumePackageSessionOnNoShow`). Packages are not shared across dependents; Admin can cancel a package with a reason.
+- **Notification Preferences (`/Account/Notifications`):** Every role has a preferences page listing only the event types applicable to that role with per-channel **Email** and **Push** switches. Existing users keep default-on behavior with no saved rows. Essential clinic events (`Appointment confirmed`, `Appointment declined`, `Appointment cancelled by clinic`, `Appointment rescheduled by clinic`, and `Group session cancelled`) are locked so all channels cannot be turned off. `NotificationService` checks preferences before sending across V4–V7 events, and dependents follow their guardian account's preferences.
 - **Doctor Schedules, Services, Workflow & Reminders:** Admin-managed weekly working hours, breaks, leave, clinic holidays (with affected-appointment warnings), clinic services (15–120 min), `CB-XXXX-XXXX` booking references, chronological Status History, MailKit SMTP notifications, and a resilient 24-hour reminder background service.
 
 ## Tech Stack
@@ -32,10 +39,10 @@ ClinicBooking is a **local clinic booking and operations prototype** built with 
 
 | Role | Access |
 |---|---|
-| **Admin** | Full access: dashboard, `/Calendar`, `/Queue`, `/Reports` (with PII-free CSV export), appointments, patients, doctors (CRUD + weekly schedules & leave), clinic services, clinic holidays, Staff accounts, and Doctor accounts |
-| **Staff** | Dashboard, `/Calendar`, `/Queue` ("Waiting Now" + check-in), manage patients (including linking logins and viewing dependent accounts), confirm/decline/check-in/start/complete/no-show/cancel appointments, and read-only doctors |
-| **Doctor** | Doctor dashboard (own today + upcoming visits), own `/Calendar` (read-only), own `/Queue` ("My Queue"), own `/Appointments` list and details (with patient name, email, phone, reason), and status transitions (`Start Consultation`, `Complete`, `No-Show`) on own visits only |
-| **Patient** | Self-register, view/edit own profile and dependents (`/Account/Family`), book via service/doctor/date/slot picker with "Who is this for?", join/leave `/Waitlist`, download `.ics` for Confirmed visits, and reschedule/cancel up to 24 hours before |
+| **Admin** | Full access: dashboard, `/Calendar`, `/Queue`, `/Reports` (with rating filter/sort & PII-free CSV export), `/Feedback` moderation, `/GroupSessions`, `/Packages` & `/Packages/Templates`, appointments, patients, doctors (profiles, CRUD, schedules & leave), clinic services (with booking rules, group & online modes), holidays, Staff/Doctor accounts, and `/Account/Notifications` |
+| **Staff** | Dashboard, `/Calendar`, `/Queue`, `/GroupSessions` (create/cancel), `/Packages` (assign offline packages), manage patients (link logins & view dependents), confirm/decline/check-in/start/complete/no-show/cancel appointments, add telehealth links, override audience/notice rules with reason, read-only doctors, and `/Account/Notifications` |
+| **Doctor** | Doctor dashboard (today + upcoming + recent patient feedback), `/Doctors/MyProfile` (edit own bio, languages, accepting-new-patients), own `/Calendar` & `/Queue`, own `/Appointments` (add telehealth links, `Start Consultation`, `Complete`, `No-Show`), `/Doctors/Directory`, and `/Account/Notifications` |
+| **Patient** | Self-register, `/Doctors/Directory` & `/Doctors/Profile/{id}`, `/Account/Family` dependents, `/Appointments/Create` (rules + `"Use my package"`), `/GroupSessions` (book seats), `/Packages/MyPackages`, `/Waitlist`, `.ics` download, post-visit feedback (14-day window), online visit Join link, reschedule/cancel up to 24h before, and `/Account/Notifications` |
 
 ## Setup
 
@@ -86,6 +93,7 @@ Default clinic policy settings can be adjusted under the `"Clinic"` section of `
   "SlotIntervalMinutes": 15,
   "PatientModifyCutoffHours": 24,
   "NoShowGracePeriodMinutes": 15,
+  "ConsumePackageSessionOnNoShow": false,
   "ReminderLeadHours": 24,
   "ReminderPollIntervalMinutes": 5
 }
@@ -112,7 +120,7 @@ Open http://localhost:5291 (or https://localhost:7109 when using `--launch-profi
 
 ## How to Run the Demo
 
-When running in `Development` with the four `SeedUsers:*` secrets configured, the app seeds 3 doctors (with weekly working hours, breaks, and a sample leave), 5 base patients plus 1 sample dependent (`Leo Carter`, child of Liam Carter), 4 active clinic services, a clinic holiday, 1 active waitlist entry, 11 sample appointments covering all 7 statuses (`Pending`, `Confirmed`, `Arrived`, `In Consultation`, `Completed`, `Cancelled`, `No-Show`) with live check-in queue data and status history, and four demo accounts:
+When running in `Development` with the four `SeedUsers:*` secrets configured, the app seeds 3 doctors (with bios, languages, consultation fees, weekly working hours, breaks, and a sample leave), 5 base patients plus 1 sample dependent (`Leo Carter`, child of Liam Carter), 7 active clinic services (covering clinic defaults, returning-only auto-confirm, notice/active-limit rules, doctor-restricted specialist care, an online telehealth service, a group workshop service, and a staff-only service), 1 upcoming group session (`Diabetes & Nutrition Group Workshop`, `2 of 8` seats booked), 1 package template (`Wellness 5-Visit Care Pack`) assigned to Liam Carter with `3 of 5` remaining sessions, 4 post-visit ratings/reviews (Dr. Clara Reyes `4.7 / 5` from 3 reviews; Dr. Marcus Chen `New` with 1 review), a clinic holiday, 1 active waitlist entry, 16 sample appointments covering all 7 statuses plus an online visit with an `https` meeting link and group seats, and four demo accounts:
 
 - **Admin:** `admin@clinic.example`
 - **Staff:** `staff@clinic.example`
@@ -128,6 +136,36 @@ Suggested walkthrough:
 5. **Mobile check:** Use DevTools Device Toolbar (`Ctrl+Shift+M`) at `360px` width to verify the single-doctor calendar agenda, stacked card tables, collapsible navigation, and full-width `>= 44px` controls with zero horizontal scrolling.
 
 ## Screenshots
+
+### V7 Patient Experience & Service Features
+
+#### Doctor Directory & Search (`/Doctors/Directory`)
+![Doctor Directory](docs/screenshots/doctor-directory.png)
+*Searchable doctor directory with specialty, language, rating, sort, and 7-day-openings filters, initials avatars, consultation fees, ratings (`4.7 (3)` vs `New`), and page-scoped next available slots.*
+
+#### Doctor Profile & Verified Reviews (`/Doctors/Profile/1`)
+![Doctor Profile](docs/screenshots/doctor-profile.png)
+*Doctor profile page displaying bio, spoken languages, consultation fee, average rating, recent `"Verified patient"` reviews, and the `"Book with this doctor"` CTA.*
+
+#### Admin Feedback Moderation (`/Feedback`)
+![Feedback Moderation](docs/screenshots/feedback-moderation.png)
+*Admin-only moderation queue with summary KPIs, doctor/rating/visibility filters, and audited Hide/Unhide controls with required reasons.*
+
+#### Group Session Details & Seat Booking (`/GroupSessions/Details/1`)
+![Group Session](docs/screenshots/group-session.png)
+*Upcoming group session showing seat availability (`2 of 8`, `6 seats remaining`), clinic rules, and the patient/dependent seat booking form.*
+
+#### Online Telehealth Visit (`/Appointments/Details`)
+![Online Visit](docs/screenshots/online-visit.png)
+*Confirmed online appointment displaying the `Online` visit mode badge, meeting-link status and 15-minute Join window guidance, and status history.*
+
+#### Patient Packages & Remaining Sessions (`/Packages/MyPackages`)
+![Patient Packages](docs/screenshots/packages.png)
+*Patient package overview showing `Wellness 5-Visit Care Pack` with `3 of 5 remaining` sessions, covered services, expiry date, and offline assignment audit metadata.*
+
+#### Notification Preferences (`/Account/Notifications`)
+![Notification Preferences](docs/screenshots/notification-preferences.png)
+*Role-scoped notification preferences with per-channel Email and Push switches and locked essential clinic updates.*
 
 ### Staff Calendar (Day View — Desktop)
 ![Staff Calendar](docs/screenshots/staff-calendar.png)
@@ -160,10 +198,12 @@ Suggested walkthrough:
 ## Known Limitations
 
 - **Local prototype only:** Built for local single-instance SQLite + optional local SMTP. It is not hardened for multi-instance cloud deployment, HIPAA/privacy compliance, or production PHI storage.
-- **No payments, EHR, or prescriptions:** Intentionally out of scope for this scheduling and clinic-operations prototype.
+- **No real payments:** Package assignments are recorded offline by Staff/Admin after external payment; there is no online checkout, payment gateway, invoicing, or billing integration.
+- **Link-based telehealth only:** Online visits rely on external `https` meeting URLs pasted by doctors or staff; there is no built-in WebRTC video/audio calling or screen sharing.
+- **No SMS (and no live push gateway):** Notification delivery uses MailKit SMTP email only. Per-channel email and push preferences are stored and enforced in `NotificationService`, while SMS and external browser/mobile push delivery are not included.
+- **No EHR or prescriptions:** Medical records, clinical notes, lab integrations, and e-prescribing are intentionally out of scope.
 - **Queue polling instead of push:** The `/Queue` board uses simple 20-second `fetch` polling rather than SignalR/WebSockets (so updates appear within 20 seconds or immediately on clicking **Refresh now**).
-- **Email-only notifications:** Notifications (booking updates, 24-hour reminders, next-in-line alerts, waitlist openings) use MailKit SMTP only; SMS and push notifications are not included.
-- **In-process background reminders:** The 24-hour reminder job runs as a `BackgroundService` inside the web app process, so reminders fire while the app is running (missed due reminders send on next startup if still inside the window).
+- **In-process background reminders:** The 24-hour reminder and missing-telehealth-link jobs run in a `BackgroundService` inside the web app process, so reminders fire while the app is running (missed due reminders send on next startup if still inside the window).
 - **Account lifecycle:** Does not include self-service email verification, password reset emails, or multi-factor authentication.
 - **Single clinic & static clinic hours:** Configured for one clinic location and fixed 08:00–17:00 Monday–Saturday clinic hours in one configured time zone (`Asia/Manila` default).
 

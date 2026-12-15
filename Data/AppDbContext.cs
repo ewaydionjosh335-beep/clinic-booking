@@ -14,8 +14,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<DoctorLeave> DoctorLeaves => Set<DoctorLeave>();
     public DbSet<ClinicHoliday> ClinicHolidays => Set<ClinicHoliday>();
     public DbSet<ClinicService> ClinicServices => Set<ClinicService>();
+    public DbSet<ClinicServiceDoctor> ClinicServiceDoctors => Set<ClinicServiceDoctor>();
+    public DbSet<GroupSession> GroupSessions => Set<GroupSession>();
     public DbSet<AppointmentStatusHistory> AppointmentStatusHistories => Set<AppointmentStatusHistory>();
     public DbSet<WaitlistEntry> WaitlistEntries => Set<WaitlistEntry>();
+    public DbSet<AppointmentFeedback> AppointmentFeedbacks => Set<AppointmentFeedback>();
+    public DbSet<FeedbackModerationLog> FeedbackModerationLogs => Set<FeedbackModerationLog>();
+    public DbSet<PackageTemplate> PackageTemplates => Set<PackageTemplate>();
+    public DbSet<PackageTemplateService> PackageTemplateServices => Set<PackageTemplateService>();
+    public DbSet<PatientPackage> PatientPackages => Set<PatientPackage>();
+    public DbSet<UserNotificationPreference> UserNotificationPreferences => Set<UserNotificationPreference>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -38,6 +46,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         modelBuilder.Entity<Doctor>(entity =>
         {
             entity.HasIndex(d => d.UserId).IsUnique();
+            entity.Property(d => d.ConsultationFeePhp).HasPrecision(10, 2);
+            entity.Property(d => d.AcceptingNewPatients).HasDefaultValue(true);
             entity.HasOne(d => d.User)
                 .WithMany()
                 .HasForeignKey(d => d.UserId)
@@ -52,6 +62,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             entity.HasIndex(a => new { a.Status, a.ReminderSentAtUtc, a.StartTime });
             entity.HasIndex(a => new { a.DoctorId, a.QueueDate, a.QueueNumber }).IsUnique();
             entity.HasIndex(a => new { a.Status, a.StartTime });
+            entity.HasIndex(a => a.GroupSessionId);
+            entity.HasIndex(a => a.PatientPackageId);
+            entity.HasIndex(a => new { a.IsOnline, a.Status, a.MissingLinkReminderSentAtUtc, a.StartTime });
+            entity.Property(a => a.IsOnline).HasDefaultValue(false);
+            entity.Property(a => a.PackageSessionState).HasDefaultValue(PackageSessionState.None);
 
             entity.HasOne(a => a.Patient)
                 .WithMany(p => p.Appointments)
@@ -67,17 +82,99 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
                 .WithMany(s => s.Appointments)
                 .HasForeignKey(a => a.ClinicServiceId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(a => a.GroupSession)
+                .WithMany(g => g.Appointments)
+                .HasForeignKey(a => a.GroupSessionId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(a => a.PatientPackage)
+                .WithMany(pp => pp.Appointments)
+                .HasForeignKey(a => a.PatientPackageId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PackageTemplate>(entity =>
+        {
+            entity.HasIndex(t => t.Name).IsUnique();
+            entity.Property(t => t.IsActive).HasDefaultValue(true);
+        });
+
+        modelBuilder.Entity<PackageTemplateService>(entity =>
+        {
+            entity.HasKey(ps => new { ps.PackageTemplateId, ps.ClinicServiceId });
+
+            entity.HasOne(ps => ps.PackageTemplate)
+                .WithMany(t => t.CoveredServices)
+                .HasForeignKey(ps => ps.PackageTemplateId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(ps => ps.ClinicService)
+                .WithMany()
+                .HasForeignKey(ps => ps.ClinicServiceId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PatientPackage>(entity =>
+        {
+            entity.HasIndex(pp => new { pp.PatientId, pp.IsCancelled, pp.ExpiresOn });
+
+            entity.HasOne(pp => pp.PackageTemplate)
+                .WithMany(t => t.AssignedPackages)
+                .HasForeignKey(pp => pp.PackageTemplateId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(pp => pp.Patient)
+                .WithMany()
+                .HasForeignKey(pp => pp.PatientId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<GroupSession>(entity =>
+        {
+            entity.HasIndex(g => new { g.DoctorId, g.StartTime });
+            entity.HasIndex(g => new { g.IsCancelled, g.StartTime });
+
+            entity.HasOne(g => g.Doctor)
+                .WithMany(d => d.GroupSessions)
+                .HasForeignKey(g => g.DoctorId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(g => g.ClinicService)
+                .WithMany(s => s.GroupSessions)
+                .HasForeignKey(g => g.ClinicServiceId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<ClinicService>(entity =>
         {
             entity.HasIndex(s => s.Name).IsUnique();
+            entity.Property(s => s.Audience).HasDefaultValue(ServiceAudience.Anyone);
+            entity.Property(s => s.ApprovalMode).HasDefaultValue(ServiceApprovalMode.StaffApproval);
+            entity.Property(s => s.AllowPatientSelfBooking).HasDefaultValue(true);
+            entity.Property(s => s.IsGroupService).HasDefaultValue(false);
+            entity.Property(s => s.Mode).HasDefaultValue(ServiceMode.InPerson);
             entity.HasData(
                 new ClinicService { Id = 1, Name = "General Consultation", DurationMinutes = 30, IsActive = true },
                 new ClinicService { Id = 2, Name = "Follow-up Visit", DurationMinutes = 15, IsActive = true },
                 new ClinicService { Id = 3, Name = "Physical Examination", DurationMinutes = 45, IsActive = true },
                 new ClinicService { Id = 4, Name = "Specialist Consultation", DurationMinutes = 60, IsActive = true }
             );
+        });
+
+        modelBuilder.Entity<ClinicServiceDoctor>(entity =>
+        {
+            entity.HasKey(sd => new { sd.ClinicServiceId, sd.DoctorId });
+
+            entity.HasOne(sd => sd.ClinicService)
+                .WithMany(s => s.ServiceDoctors)
+                .HasForeignKey(sd => sd.ClinicServiceId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(sd => sd.Doctor)
+                .WithMany(d => d.ServiceDoctors)
+                .HasForeignKey(sd => sd.DoctorId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<DoctorSchedule>(entity =>
@@ -134,6 +231,50 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
                 .WithMany()
                 .HasForeignKey(w => w.ClinicServiceId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<AppointmentFeedback>(entity =>
+        {
+            entity.HasIndex(f => f.AppointmentId).IsUnique();
+            entity.HasIndex(f => new { f.DoctorId, f.CreatedAtUtc });
+            entity.HasIndex(f => new { f.DoctorId, f.IsHidden, f.CreatedAtUtc });
+
+            entity.HasOne(f => f.Appointment)
+                .WithOne(a => a.Feedback)
+                .HasForeignKey<AppointmentFeedback>(f => f.AppointmentId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(f => f.Doctor)
+                .WithMany(d => d.Feedbacks)
+                .HasForeignKey(f => f.DoctorId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(f => f.Patient)
+                .WithMany()
+                .HasForeignKey(f => f.PatientId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<FeedbackModerationLog>(entity =>
+        {
+            entity.HasIndex(m => new { m.FeedbackId, m.ChangedAtUtc });
+
+            entity.HasOne(m => m.Feedback)
+                .WithMany(f => f.ModerationHistory)
+                .HasForeignKey(m => m.FeedbackId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<UserNotificationPreference>(entity =>
+        {
+            entity.HasIndex(p => new { p.UserId, p.EventType }).IsUnique();
+            entity.Property(p => p.EmailEnabled).HasDefaultValue(true);
+            entity.Property(p => p.PushEnabled).HasDefaultValue(true);
+
+            entity.HasOne(p => p.User)
+                .WithMany()
+                .HasForeignKey(p => p.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Doctor>().HasData(

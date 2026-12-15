@@ -1,4 +1,6 @@
 @page
+@using ClinicBooking.Models
+@using ClinicBooking.Services
 @model ClinicBooking.Pages.ClinicServices.IndexModel
 @{
     ViewData["Title"] = "Clinic Services";
@@ -7,7 +9,7 @@
 <div class="page-header mb-4">
     <div>
         <h1 class="mb-0">Clinic Services</h1>
-        <p class="cb-page-subtitle">Manage bookable clinic services and slot durations.</p>
+        <p class="cb-page-subtitle">Manage bookable clinic services, durations, and per-service booking rules.</p>
     </div>
     <div class="page-actions">
         <a asp-page="./Create" class="btn btn-primary">
@@ -39,6 +41,7 @@ else
                     <tr>
                         <th>Service Name</th>
                         <th>Duration</th>
+                        <th>Booking Rules</th>
                         <th>Status</th>
                         <th class="text-end">Actions</th>
                     </tr>
@@ -46,9 +49,61 @@ else
                 <tbody>
                     @foreach (var service in Model.Services)
                     {
+                        var chips = new List<string>();
+                        if (service.Mode == ServiceMode.Online)
+                        {
+                            chips.Add("Online");
+                        }
+                        if (service.IsGroupService)
+                        {
+                            chips.Add("Group service");
+                        }
+                        if (service.Audience != ServiceAudience.Anyone)
+                        {
+                            chips.Add(service.Audience.ToDisplayName());
+                        }
+                        if (service.ApprovalMode == ServiceApprovalMode.AutoConfirm)
+                        {
+                            chips.Add("Auto-confirm");
+                        }
+                        if (!service.AllowPatientSelfBooking)
+                        {
+                            chips.Add("Staff booking only");
+                        }
+                        if (service.ServiceDoctors.Count > 0)
+                        {
+                            chips.Add($"{service.ServiceDoctors.Count} {(service.ServiceDoctors.Count == 1 ? "doctor" : "doctors")}");
+                        }
+                        if (service.MinimumNoticeMinutesOverride.HasValue)
+                        {
+                            chips.Add($"Min notice: {AvailabilityService.FormatNoticeDuration(service.MinimumNoticeMinutesOverride.Value)}");
+                        }
+                        if (service.MaxAdvanceDaysOverride.HasValue)
+                        {
+                            chips.Add($"Max advance: {service.MaxAdvanceDaysOverride.Value}d");
+                        }
+                        if (service.MaxActiveBookingsPerPatient.HasValue)
+                        {
+                            chips.Add($"Limit: {service.MaxActiveBookingsPerPatient.Value} active");
+                        }
                         <tr>
                             <td data-label="Service Name" class="fw-semibold">@service.Name</td>
-                            <td data-label="Duration">@service.DurationMinutes min</td>
+                            <td data-label="Duration" class="cb-tabular-nums">@service.DurationMinutes min</td>
+                            <td data-label="Booking Rules">
+                                @if (chips.Count == 0)
+                                {
+                                    <span class="text-muted small">Clinic defaults</span>
+                                }
+                                else
+                                {
+                                    <div class="cb-chip-list">
+                                        @foreach (var chip in chips)
+                                        {
+                                            <span class="cb-chip">@chip</span>
+                                        }
+                                    </div>
+                                }
+                            </td>
                             <td data-label="Status">
                                 @if (service.IsActive)
                                 {

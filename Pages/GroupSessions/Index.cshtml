@@ -1,0 +1,195 @@
+@page
+@using ClinicBooking.Models
+@model ClinicBooking.Pages.GroupSessions.IndexModel
+@{
+    ViewData["Title"] = "Group Sessions";
+}
+
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">Group Sessions</h1>
+        <p class="cb-page-subtitle">
+            @(Model.IsStaffOrAdmin
+                ? "Schedule and manage multi-patient group sessions."
+                : Model.IsDoctor
+                    ? "View your scheduled group sessions and seat counts."
+                    : "Browse upcoming clinic group sessions and reserve a seat.")
+        </p>
+    </div>
+    <div class="page-actions">
+        @if (Model.IsStaffOrAdmin)
+        {
+            <a asp-page="./Create" class="btn btn-primary">
+                <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 5v14" />
+                    <path d="M5 12h14" />
+                </svg>
+                Create Group Session
+            </a>
+            <a asp-page="/Calendar/Index" class="btn btn-outline-secondary">Staff Calendar</a>
+        }
+        else if (Model.IsDoctor)
+        {
+            <a asp-page="/Calendar/Index" class="btn btn-outline-secondary">My Calendar</a>
+        }
+        else
+        {
+            <a asp-page="/Appointments/Create" class="btn btn-outline-secondary">Individual Booking</a>
+        }
+    </div>
+</div>
+
+<div class="cb-filter-card">
+    <form method="get" class="row g-3 align-items-end">
+        <div class="col-12 col-sm-6 col-lg-4">
+            <label asp-for="ServiceId" class="form-label">Group Service</label>
+            <select asp-for="ServiceId" class="form-select">
+                <option value="">All group services</option>
+                @foreach (var svc in Model.GroupServices)
+                {
+                    <option value="@svc.Id">@svc.Name (@svc.DurationMinutes min)</option>
+                }
+            </select>
+        </div>
+
+        @if (!Model.IsDoctor)
+        {
+            <div class="col-12 col-sm-6 col-lg-4">
+                <label asp-for="DoctorId" class="form-label">Doctor</label>
+                <select asp-for="DoctorId" class="form-select">
+                    <option value="">All doctors</option>
+                    @foreach (var doc in Model.ActiveDoctors)
+                    {
+                        <option value="@doc.Id">@doc.FullName — @doc.Specialization</option>
+                    }
+                </select>
+            </div>
+        }
+
+        <div class="col-12 col-lg-auto">
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Apply Filters</button>
+                @if (Model.HasActiveFilters)
+                {
+                    <a asp-page="./Index" class="btn btn-outline-secondary">Clear</a>
+                }
+            </div>
+        </div>
+
+        @if (Model.IsStaffOrAdmin || Model.IsDoctor)
+        {
+            <div class="col-12 d-flex flex-wrap gap-4">
+                <div class="form-check cb-filter-check">
+                    <input asp-for="IncludePast" class="form-check-input" />
+                    <label asp-for="IncludePast" class="form-check-label">Include past sessions</label>
+                </div>
+                <div class="form-check cb-filter-check">
+                    <input asp-for="IncludeCancelled" class="form-check-input" />
+                    <label asp-for="IncludeCancelled" class="form-check-label">Include cancelled sessions</label>
+                </div>
+            </div>
+        }
+    </form>
+</div>
+
+@if (Model.Sessions.Count == 0)
+{
+    <div class="cb-empty-state">
+        <h2 class="cb-empty-title">No group sessions scheduled</h2>
+        <p class="cb-empty-copy">
+            @(Model.IsStaffOrAdmin
+                ? "Create a group session for any active service marked as a group service."
+                : "There are currently no matching upcoming group sessions.")
+        </p>
+        @if (Model.IsStaffOrAdmin)
+        {
+            <div class="form-actions justify-content-md-center">
+                <a asp-page="./Create" class="btn btn-primary">Create Group Session</a>
+            </div>
+        }
+    </div>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var session in Model.Sessions)
+        {
+            <div class="col-12 col-md-6 col-xl-4 d-flex">
+                <article class="cb-doctor-card w-100">
+                    <div class="d-flex justify-content-between align-items-start gap-2">
+                        <div>
+                            <h2 class="cb-doctor-card-name">
+                                <a asp-page="./Details" asp-route-id="@session.Id" class="cb-doctor-name-link">@session.ServiceName</a>
+                            </h2>
+                            <p class="cb-doctor-card-specialty">@session.DoctorName &middot; @session.DoctorSpecialization</p>
+                        </div>
+                        @if (session.IsCancelled)
+                        {
+                            <span class="cb-status-badge cb-status-cancelled">
+                                <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="8" cy="8" r="6" />
+                                    <path d="m5.8 5.8 4.4 4.4M10.2 5.8l-4.4 4.4" />
+                                </svg>
+                                Cancelled
+                            </span>
+                        }
+                        else if (session.IsFull)
+                        {
+                            <span class="cb-status-badge cb-status-pending">
+                                <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="8" cy="8" r="6" />
+                                    <path d="M5.5 8h5" />
+                                </svg>
+                                Full
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="cb-status-badge cb-status-confirmed">
+                                <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="8" cy="8" r="6" />
+                                    <path d="m5.5 8 1.7 1.7 3.3-3.4" />
+                                </svg>
+                                Open
+                            </span>
+                        }
+                    </div>
+
+                    <dl class="cb-doctor-meta-list">
+                        <div class="cb-doctor-meta-row">
+                            <dt>Date &amp; Time</dt>
+                            <dd class="cb-tabular-nums fw-semibold">
+                                @session.StartTime.ToString("ddd, MMM d, yyyy · HH:mm") – @session.EndTime.ToString("HH:mm")
+                            </dd>
+                        </div>
+                        <div class="cb-doctor-meta-row">
+                            <dt>Seats</dt>
+                            <dd class="cb-tabular-nums">
+                                <span class="fw-semibold">@session.SeatCountLabel</span>
+                                @if (!session.IsCancelled)
+                                {
+                                    <span class="text-muted small">
+                                        (@(session.IsFull ? "Full — waitlist available" : $"{session.RemainingSeats} left"))
+                                    </span>
+                                }
+                            </dd>
+                        </div>
+                    </dl>
+
+                    <div class="cb-doctor-card-actions mt-auto">
+                        @if (!Model.IsStaffOrAdmin && !Model.IsDoctor && !session.IsCancelled)
+                        {
+                            <a asp-page="./Details" asp-route-id="@session.Id" class="btn @(session.IsFull ? "btn-outline-primary" : "btn-primary")">
+                                @(session.IsFull ? "Join Waitlist" : "Book a Seat")
+                            </a>
+                        }
+                        else
+                        {
+                            <a asp-page="./Details" asp-route-id="@session.Id" class="btn btn-outline-primary">View Session</a>
+                        }
+                    </div>
+                </article>
+            </div>
+        }
+    </div>
+}

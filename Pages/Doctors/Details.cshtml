@@ -1,16 +1,24 @@
 @page "{id:int}"
 @using ClinicBooking.Models
+@using ClinicBooking.Services
 @model ClinicBooking.Pages.Doctors.DetailsModel
 @{
     ViewData["Title"] = "Doctor Details";
+    var initials = DoctorService.GetInitials(Model.Doctor.FullName);
+    var languages = DoctorService.ParseLanguages(Model.Doctor.LanguagesSpoken);
+    var feeLabel = DoctorService.FormatFeePhp(Model.Doctor.ConsultationFeePhp);
 }
 
 <div class="page-header mb-4">
-    <div>
-        <h1 class="mb-0">@Model.Doctor.FullName</h1>
-        <p class="cb-page-subtitle">@Model.Doctor.Specialization</p>
+    <div class="cb-profile-heading">
+        <div class="cb-avatar" aria-hidden="true">@initials</div>
+        <div>
+            <h1 class="mb-0">@Model.Doctor.FullName</h1>
+            <p class="cb-page-subtitle">@Model.Doctor.Specialization</p>
+        </div>
     </div>
     <div class="page-actions">
+        <a asp-page="./Profile" asp-route-id="@Model.Doctor.Id" class="btn btn-outline-secondary">Public Profile</a>
         @if (User.IsInRole(Roles.Admin))
         {
             <a asp-page="./Schedule" asp-route-id="@Model.Doctor.Id" class="btn btn-outline-primary">Manage Schedule &amp; Leave</a>
@@ -49,6 +57,51 @@
                 {
                     <span class="badge bg-secondary">Inactive</span>
                     <span class="text-muted small">Cannot receive new bookings</span>
+                }
+            </dd>
+        </div>
+
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">New Patients</dt>
+            <dd class="cb-detail-value">
+                @(Model.Doctor.AcceptingNewPatients ? "Accepting new patients" : "Not accepting new patients")
+            </dd>
+        </div>
+
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">Consultation Fee</dt>
+            <dd class="cb-detail-value cb-tabular-nums">@(feeLabel ?? "Not listed")</dd>
+        </div>
+
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">Languages Spoken</dt>
+            <dd class="cb-detail-value">
+                @if (languages.Count > 0)
+                {
+                    <div class="cb-chip-list">
+                        @foreach (var lang in languages)
+                        {
+                            <span class="cb-chip">@lang</span>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <span class="text-muted">Not specified</span>
+                }
+            </dd>
+        </div>
+
+        <div class="cb-detail-item">
+            <dt class="cb-detail-label">Short Bio</dt>
+            <dd class="cb-detail-value">
+                @if (!string.IsNullOrWhiteSpace(Model.Doctor.Bio))
+                {
+                    <div class="cb-bio-text">@Model.Doctor.Bio</div>
+                }
+                else
+                {
+                    <span class="text-muted">No bio added yet</span>
                 }
             </dd>
         </div>

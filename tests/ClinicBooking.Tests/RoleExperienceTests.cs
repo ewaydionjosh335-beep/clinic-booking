@@ -202,7 +202,7 @@ public class RoleExperienceTests : IDisposable
         var secondWaitlistCount = await _db.WaitlistEntries.CountAsync();
         var secondDependentCount = await _db.Patients.CountAsync(p => p.GuardianUserId != null);
 
-        Assert.Equal(11, firstCount);
+        Assert.Equal(16, firstCount);
         Assert.Equal(firstCount, secondCount);
         Assert.Equal(1, firstWaitlistCount);
         Assert.Equal(firstWaitlistCount, secondWaitlistCount);

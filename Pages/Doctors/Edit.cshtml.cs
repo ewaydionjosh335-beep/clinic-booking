@@ -24,17 +24,26 @@ public class EditModel(DoctorService doctorService) : PageModel
         return Page();
     }
 
-    public async Task<IActionResult> OnPostAsync()
+    public async Task<IActionResult> OnPostAsync(int id)
     {
+        // Always bind the doctor ID from the route rather than trusting posted form fields.
+        Doctor.Id = id;
+
         if (!ModelState.IsValid)
         {
             return Page();
         }
 
-        var updated = await doctorService.UpdateAsync(Doctor);
-        if (!updated)
+        var result = await doctorService.UpdateAdminAsync(Doctor);
+        if (!result.Success)
         {
-            return NotFound();
+            if (string.Equals(result.Error, "Doctor not found.", StringComparison.Ordinal))
+            {
+                return NotFound();
+            }
+
+            ModelState.AddModelError(string.Empty, result.Error ?? "Could not update doctor.");
+            return Page();
         }
 
         TempData["StatusMessage"] = $"Doctor {Doctor.FullName} updated.";

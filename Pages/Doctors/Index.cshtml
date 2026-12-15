@@ -1,5 +1,6 @@
 @page
 @using ClinicBooking.Models
+@using ClinicBooking.Services
 @model ClinicBooking.Pages.Doctors.IndexModel
 @{
     ViewData["Title"] = "Doctors";
@@ -11,9 +12,10 @@
         <h1 class="mb-0">Doctors</h1>
         <p class="cb-page-subtitle">View clinic physicians, specializations, and weekly availability.</p>
     </div>
-    @if (isAdmin)
-    {
-        <div class="page-actions">
+    <div class="page-actions">
+        <a asp-page="./Directory" class="btn btn-outline-secondary">Directory View</a>
+        @if (isAdmin)
+        {
             <a asp-page="./Create" class="btn btn-primary">
                 <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M12 5v14" />
@@ -22,8 +24,8 @@
                 Add Doctor
             </a>
             <a asp-page="/DoctorAccounts/Index" class="btn btn-outline-secondary">Doctor Accounts</a>
-        </div>
-    }
+        }
+    </div>
 </div>
 
 <div class="cb-filter-card">
@@ -85,18 +87,29 @@ else
                     @foreach (var doctor in Model.Doctors)
                     {
                         <tr>
-                            <td data-label="Name" class="fw-semibold">@doctor.FullName</td>
+                            <td data-label="Name">
+                                <div class="cb-table-identity">
+                                    <span class="cb-avatar cb-avatar-sm" aria-hidden="true">@DoctorService.GetInitials(doctor.FullName)</span>
+                                    <span class="fw-semibold">@doctor.FullName</span>
+                                </div>
+                            </td>
                             <td data-label="Specialization">@doctor.Specialization</td>
                             <td data-label="Email">@doctor.Email</td>
                             <td data-label="Status">
-                                @if (doctor.IsActive)
-                                {
-                                    <span class="badge bg-success">Active</span>
-                                }
-                                else
-                                {
-                                    <span class="badge bg-secondary">Inactive</span>
-                                }
+                                <div class="d-flex flex-wrap gap-1">
+                                    @if (doctor.IsActive)
+                                    {
+                                        <span class="badge bg-success">Active</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary">Inactive</span>
+                                    }
+                                    @if (!doctor.AcceptingNewPatients)
+                                    {
+                                        <span class="badge bg-light">Not accepting new</span>
+                                    }
+                                </div>
                             </td>
                             <td class="text-end text-lg-nowrap actions-cell">
                                 <div class="cb-table-actions">

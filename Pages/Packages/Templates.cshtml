@@ -1,0 +1,109 @@
+@page
+@model ClinicBooking.Pages.Packages.TemplatesModel
+@{
+    ViewData["Title"] = "Package Templates";
+}
+
+<div class="page-header mb-4">
+    <div>
+        <h1 class="mb-0">Package Templates</h1>
+        <p class="cb-page-subtitle">Define multi-session packages, validity periods, and covered clinic services.</p>
+    </div>
+    <div class="page-actions">
+        <a asp-page="./CreateTemplate" class="btn btn-primary">
+            <svg class="cb-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 5v14" />
+                <path d="M5 12h14" />
+            </svg>
+            Add Package Template
+        </a>
+        <a asp-page="./Index" class="btn btn-outline-secondary">Assigned Packages</a>
+    </div>
+</div>
+
+@if (Model.Templates.Count == 0)
+{
+    <div class="cb-empty-state">
+        <h2 class="cb-empty-title">No package templates yet</h2>
+        <p class="cb-empty-copy">Create a package template so clinic staff can assign session bundles after offline payment.</p>
+        <div class="form-actions justify-content-md-center">
+            <a asp-page="./CreateTemplate" class="btn btn-primary">Add Package Template</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="cb-table-card">
+        <div class="table-responsive">
+            <table class="table cb-table-clean align-middle responsive-cards">
+                <thead>
+                    <tr>
+                        <th>Package Name</th>
+                        <th>Sessions</th>
+                        <th>Validity</th>
+                        <th>Covered Services</th>
+                        <th>Status</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var tpl in Model.Templates)
+                    {
+                        <tr>
+                            <td data-label="Package Name" class="fw-semibold">@tpl.Name</td>
+                            <td data-label="Sessions" class="cb-tabular-nums">@tpl.TotalSessions</td>
+                            <td data-label="Validity" class="cb-tabular-nums">@tpl.ValidityDays @(tpl.ValidityDays == 1 ? "day" : "days")</td>
+                            <td data-label="Covered Services">
+                                <div class="cb-chip-list">
+                                    @foreach (var cs in tpl.CoveredServices.OrderBy(c => c.ClinicService?.Name))
+                                    {
+                                        <span class="cb-chip">@(cs.ClinicService?.Name ?? $"Service #{cs.ClinicServiceId}")</span>
+                                    }
+                                </div>
+                            </td>
+                            <td data-label="Status">
+                                @if (tpl.IsActive)
+                                {
+                                    <span class="cb-status-badge cb-status-confirmed">
+                                        <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <circle cx="8" cy="8" r="6" />
+                                            <path d="m5.5 8 1.7 1.7 3.3-3.4" />
+                                        </svg>
+                                        Active
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="cb-status-badge cb-status-cancelled">
+                                        <svg class="cb-status-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <circle cx="8" cy="8" r="6" />
+                                            <path d="M5.5 8h5" />
+                                        </svg>
+                                        Inactive
+                                    </span>
+                                }
+                            </td>
+                            <td class="text-end text-lg-nowrap actions-cell">
+                                <div class="cb-table-actions">
+                                    <a asp-page="./EditTemplate" asp-route-id="@tpl.Id" class="btn btn-sm btn-outline-primary">Edit</a>
+                                    @if (tpl.IsActive)
+                                    {
+                                        <form method="post" asp-page-handler="ToggleActive" asp-route-id="@tpl.Id" asp-route-activate="false" class="d-md-inline">
+                                            <button type="submit" class="btn btn-sm btn-outline-secondary">Deactivate</button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <form method="post" asp-page-handler="ToggleActive" asp-route-id="@tpl.Id" asp-route-activate="true" class="d-md-inline">
+                                            <button type="submit" class="btn btn-sm btn-outline-success">Activate</button>
+                                        </form>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

@@ -31,7 +31,20 @@ public class DemoResetTests
         Assert.Equal(18, await db.DoctorSchedules.CountAsync());
         Assert.Equal(1, await db.DoctorLeaves.CountAsync());
         Assert.Equal(1, await db.ClinicHolidays.CountAsync());
-        Assert.Equal(4, await db.ClinicServices.CountAsync());
+        Assert.Equal(7, await db.ClinicServices.CountAsync());
+
+        // V7 demo entities: doctor profiles, services with rules, group session, online visit with link, ratings, package
+        var doctors = await db.Doctors.AsNoTracking().OrderBy(d => d.Id).ToListAsync();
+        Assert.All(doctors.Take(3), d =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(d.Bio));
+            Assert.False(string.IsNullOrWhiteSpace(d.LanguagesSpoken));
+        });
+        Assert.Equal(1, await db.GroupSessions.CountAsync());
+        Assert.Equal(4, await db.AppointmentFeedbacks.CountAsync());
+        var pkg = await db.PatientPackages.AsNoTracking().SingleAsync();
+        Assert.Equal(3, pkg.RemainingSessions);
+        Assert.Equal(5, pkg.TotalSessions);
 
         // All 7 statuses represented, services linked, booking references unique, and status history recorded
         var appointments = await db.Appointments
@@ -39,7 +52,9 @@ public class DemoResetTests
             .Include(a => a.StatusHistory)
             .ToListAsync();
 
-        Assert.Equal(11, appointments.Count);
+        Assert.Equal(16, appointments.Count);
+        Assert.Contains(appointments, a => a.IsOnline && !string.IsNullOrWhiteSpace(a.MeetingLink));
+        Assert.Equal(2, appointments.Count(a => a.GroupSessionId.HasValue));
         Assert.Contains(appointments, a => a.Status == AppointmentStatus.Pending);
         Assert.Contains(appointments, a => a.Status == AppointmentStatus.Confirmed);
         Assert.Contains(appointments, a => a.Status == AppointmentStatus.Arrived);
@@ -109,9 +124,12 @@ public class DemoResetTests
             Assert.Equal(18, reset.SchedulesSeeded);
             Assert.Equal(1, reset.LeavesSeeded);
             Assert.Equal(1, reset.HolidaysSeeded);
-            Assert.Equal(11, reset.AppointmentsSeeded);
+            Assert.Equal(16, reset.AppointmentsSeeded);
             Assert.Equal(1, reset.DependentsSeeded);
             Assert.Equal(1, reset.WaitlistEntriesSeeded);
+            Assert.Equal(1, reset.GroupSessionsSeeded);
+            Assert.Equal(4, reset.FeedbacksSeeded);
+            Assert.Equal(1, reset.PackagesSeeded);
 
             // Backup preserves the stale pre-reset appointment.
             await using (var backupConn = new SqliteConnection(new SqliteConnectionStringBuilder

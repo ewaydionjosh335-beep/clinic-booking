@@ -10,16 +10,19 @@ public record TimeSlot(DateTime Start, DateTime End);
 public record BookableSlotsResult(
     bool IsAvailable,
     string? Message,
-    IReadOnlyList<TimeSlot> Slots);
+    IReadOnlyList<TimeSlot> Slots,
+    bool IsRuleBlocked = false);
 
 public class AvailabilityService(
     AppDbContext db,
     ClinicClock clock,
     ScheduleService? scheduleService = null,
-    IOptions<ClinicOptions>? options = null)
+    IOptions<ClinicOptions>? options = null,
+    ServiceBookingRuleService? bookingRuleService = null)
 {
     private readonly ScheduleService _scheduleService = scheduleService ?? new ScheduleService(db, clock);
     private readonly ClinicOptions _options = options?.Value ?? new ClinicOptions();
+    private readonly ServiceBookingRuleService _bookingRuleService = bookingRuleService ?? new ServiceBookingRuleService(db, clock);
 
     public int MinimumNoticeMinutes => Math.Max(0, _options.MinimumNoticeMinutes);
     public int BookingWindowDays => Math.Max(1, _options.BookingWindowDays);
@@ -77,7 +80,8 @@ public class AvailabilityService(
         DateTime startTime,
         DateTime endTime,
         int? excludeAppointmentId = null,
-        bool hidePatientDetails = false)
+        bool hidePatientDetails = false,
+        int? allowGroupSessionId = null)
     {
         var conflict = await db.Appointments
             .AsNoTracking()
@@ -86,45 +90,73 @@ public class AvailabilityService(
             .Where(a =>
                 a.Status != AppointmentStatus.Cancelled &&
                 (!excludeAppointmentId.HasValue || a.Id != excludeAppointmentId.Value) &&
-                (a.DoctorId == doctorId || a.PatientId == patientId) &&
+                (a.PatientId == patientId ||
+                 (a.DoctorId == doctorId && (!allowGroupSessionId.HasValue || a.GroupSessionId != allowGroupSessionId.Value))) &&
                 startTime < a.EndTime &&
                 endTime > a.StartTime)
             .OrderBy(a => a.StartTime)
             .FirstOrDefaultAsync();
 
-        if (conflict is null)
+        if (conflict is not null)
         {
-            return null;
-        }
+            var timeRange = $"{conflict.StartTime:yyyy-MM-dd HH:mm} to {conflict.EndTime:HH:mm}";
+            var doctorName = conflict.Doctor?.FullName ?? $"Doctor #{conflict.DoctorId}";
 
-        var timeRange = $"{conflict.StartTime:yyyy-MM-dd HH:mm} to {conflict.EndTime:HH:mm}";
-        var doctorName = conflict.Doctor?.FullName ?? $"Doctor #{conflict.DoctorId}";
-
-        if (hidePatientDetails)
-        {
-            if (conflict.PatientId == patientId)
+            if (hidePatientDetails)
             {
-                return $"You already have an appointment from {timeRange}.";
+                if (conflict.PatientId == patientId)
+                {
+                    return $"You already have an appointment from {timeRange}.";
+                }
+
+                return $"{doctorName} is unavailable from {timeRange}.";
             }
 
-            return $"{doctorName} is unavailable from {timeRange}.";
+            var patientName = conflict.Patient is null
+                ? $"Patient #{conflict.PatientId}"
+                : $"{conflict.Patient.FirstName} {conflict.Patient.LastName}";
+
+            if (conflict.DoctorId == doctorId && conflict.PatientId == patientId)
+            {
+                return $"{doctorName} and {patientName} already have an appointment from {timeRange}.";
+            }
+
+            if (conflict.DoctorId == doctorId)
+            {
+                return $"{doctorName} already has an appointment from {timeRange}.";
+            }
+
+            return $"Patient {patientName} already has an appointment from {timeRange}.";
         }
 
-        var patientName = conflict.Patient is null
-            ? $"Patient #{conflict.PatientId}"
-            : $"{conflict.Patient.FirstName} {conflict.Patient.LastName}";
+        // Check doctor overlap against non-cancelled group sessions (even with 0 booked seats).
+        var sessionConflict = await db.GroupSessions
+            .AsNoTracking()
+            .Include(g => g.Doctor)
+            .Include(g => g.ClinicService)
+            .Where(g =>
+                !g.IsCancelled &&
+                g.DoctorId == doctorId &&
+                (!allowGroupSessionId.HasValue || g.Id != allowGroupSessionId.Value) &&
+                startTime < g.EndTime &&
+                endTime > g.StartTime)
+            .OrderBy(g => g.StartTime)
+            .FirstOrDefaultAsync();
 
-        if (conflict.DoctorId == doctorId && conflict.PatientId == patientId)
+        if (sessionConflict is not null)
         {
-            return $"{doctorName} and {patientName} already have an appointment from {timeRange}.";
+            var timeRange = $"{sessionConflict.StartTime:yyyy-MM-dd HH:mm} to {sessionConflict.EndTime:HH:mm}";
+            var doctorName = sessionConflict.Doctor?.FullName ?? $"Doctor #{sessionConflict.DoctorId}";
+            if (hidePatientDetails)
+            {
+                return $"{doctorName} is unavailable from {timeRange}.";
+            }
+
+            var serviceName = sessionConflict.ClinicService?.Name ?? "group session";
+            return $"{doctorName} already has a group session ({serviceName}) from {timeRange}.";
         }
 
-        if (conflict.DoctorId == doctorId)
-        {
-            return $"{doctorName} already has an appointment from {timeRange}.";
-        }
-
-        return $"Patient {patientName} already has an appointment from {timeRange}.";
+        return null;
     }
 
     public async Task<BookableSlotsResult> GetBookableSlotsAsync(
@@ -134,7 +166,9 @@ public class AvailabilityService(
         int? patientId = null,
         int? excludeAppointmentId = null,
         bool enforceBookingWindow = true,
-        DateTime? now = null)
+        DateTime? now = null,
+        int? clinicServiceId = null,
+        bool isPatientActor = true)
     {
         if (durationMinutes < ClinicValidationService.MinDurationMinutes ||
             durationMinutes > ClinicValidationService.MaxDurationMinutes)
@@ -153,6 +187,51 @@ public class AvailabilityService(
             return new BookableSlotsResult(false, "Selected doctor is not available for new bookings.", []);
         }
 
+        var effectiveNoticeMinutes = MinimumNoticeMinutes;
+        var effectiveMaxAdvanceDays = BookingWindowDays;
+
+        if (clinicServiceId.HasValue)
+        {
+            var service = await db.ClinicServices
+                .AsNoTracking()
+                .Include(s => s.ServiceDoctors)
+                .FirstOrDefaultAsync(s => s.Id == clinicServiceId.Value);
+
+            if (service is null || !service.IsActive)
+            {
+                return new BookableSlotsResult(false, "Selected service is not active.", [], IsRuleBlocked: true);
+            }
+
+            if (service.IsGroupService)
+            {
+                return new BookableSlotsResult(
+                    false,
+                    $"{service.Name} is a group service. Please book a seat in an upcoming group session.",
+                    [],
+                    IsRuleBlocked: true);
+            }
+
+            var ruleEval = await _bookingRuleService.EvaluateAsync(
+                service,
+                doctorId,
+                patientId,
+                isPatientActor,
+                startTime: null,
+                globalMinimumNoticeMinutes: MinimumNoticeMinutes,
+                globalBookingWindowDays: BookingWindowDays,
+                now: now,
+                staffOverrideReason: null,
+                excludeAppointmentId: excludeAppointmentId);
+
+            if (!ruleEval.IsAllowed)
+            {
+                return new BookableSlotsResult(false, ruleEval.Error, [], IsRuleBlocked: true);
+            }
+
+            effectiveNoticeMinutes = ServiceBookingRuleService.GetEffectiveMinimumNoticeMinutes(service, MinimumNoticeMinutes);
+            effectiveMaxAdvanceDays = ServiceBookingRuleService.GetEffectiveMaxAdvanceDays(service, BookingWindowDays);
+        }
+
         var referenceNow = now ?? clock.Now;
         var today = DateOnly.FromDateTime(referenceNow);
 
@@ -163,13 +242,14 @@ public class AvailabilityService(
                 return new BookableSlotsResult(false, "Please select today or a future date.", []);
             }
 
-            var maxDate = today.AddDays(BookingWindowDays);
+            var maxDate = today.AddDays(effectiveMaxAdvanceDays);
             if (date > maxDate)
             {
                 return new BookableSlotsResult(
                     false,
-                    $"Appointments can only be booked up to {BookingWindowDays} days in advance (through {maxDate:yyyy-MM-dd}).",
-                    []);
+                    $"Appointments can only be booked up to {effectiveMaxAdvanceDays} days in advance (through {maxDate:yyyy-MM-dd}).",
+                    [],
+                    IsRuleBlocked: clinicServiceId.HasValue);
             }
         }
 
@@ -190,11 +270,23 @@ public class AvailabilityService(
                 (a.DoctorId == doctorId || (patientId.HasValue && a.PatientId == patientId.Value)) &&
                 a.StartTime < dayEnd &&
                 a.EndTime > dayStart)
-            .Select(a => new { a.StartTime, a.EndTime })
+            .Select(a => new TimeSlot(a.StartTime, a.EndTime))
             .ToListAsync();
 
+        var groupBlocks = await db.GroupSessions
+            .AsNoTracking()
+            .Where(g =>
+                !g.IsCancelled &&
+                g.DoctorId == doctorId &&
+                g.StartTime < dayEnd &&
+                g.EndTime > dayStart)
+            .Select(g => new TimeSlot(g.StartTime, g.EndTime))
+            .ToListAsync();
+
+        booked.AddRange(groupBlocks);
+
         var earliestStart = enforceBookingWindow
-            ? referenceNow.AddMinutes(MinimumNoticeMinutes)
+            ? referenceNow.AddMinutes(effectiveNoticeMinutes)
             : referenceNow;
 
         var step = TimeSpan.FromMinutes(SlotIntervalMinutes);
@@ -215,7 +307,7 @@ public class AvailabilityService(
                 {
                     if (cursor < earliestStart)
                     {
-                        if (!booked.Any(b => Overlaps(cursor, slotEnd, b.StartTime, b.EndTime)))
+                        if (!booked.Any(b => Overlaps(cursor, slotEnd, b.Start, b.End)))
                         {
                             skippedForNoticeOnly = true;
                         }
@@ -227,7 +319,7 @@ public class AvailabilityService(
                     continue;
                 }
 
-                if (booked.Any(b => Overlaps(cursor, slotEnd, b.StartTime, b.EndTime)))
+                if (booked.Any(b => Overlaps(cursor, slotEnd, b.Start, b.End)))
                 {
                     continue;
                 }
@@ -238,8 +330,8 @@ public class AvailabilityService(
 
         if (slots.Count == 0)
         {
-            var emptyMessage = enforceBookingWindow && skippedForNoticeOnly && MinimumNoticeMinutes > 0
-                ? $"No available slots remaining on {date:yyyy-MM-dd} (bookings require at least {FormatNoticeDuration(MinimumNoticeMinutes)}' notice)."
+            var emptyMessage = enforceBookingWindow && skippedForNoticeOnly && effectiveNoticeMinutes > 0
+                ? $"No available slots remaining on {date:yyyy-MM-dd} (bookings require at least {FormatNoticeDuration(effectiveNoticeMinutes)}' notice)."
                 : $"No available slots for this doctor and service on {date:yyyy-MM-dd}.";
             return new BookableSlotsResult(false, emptyMessage, []);
         }
@@ -271,9 +363,21 @@ public class AvailabilityService(
                 (!excludeAppointmentId.HasValue || a.Id != excludeAppointmentId.Value) &&
                 a.StartTime < dayEnd &&
                 a.EndTime > dayStart)
-            .OrderBy(a => a.StartTime)
-            .Select(a => new { a.StartTime, a.EndTime })
+            .Select(a => new TimeSlot(a.StartTime, a.EndTime))
             .ToListAsync();
+
+        var groupBlocks = await db.GroupSessions
+            .AsNoTracking()
+            .Where(g =>
+                !g.IsCancelled &&
+                g.DoctorId == doctorId &&
+                g.StartTime < dayEnd &&
+                g.EndTime > dayStart)
+            .Select(g => new TimeSlot(g.StartTime, g.EndTime))
+            .ToListAsync();
+
+        booked.AddRange(groupBlocks);
+        booked = booked.OrderBy(b => b.Start).ToList();
 
         var minDuration = TimeSpan.FromMinutes(ClinicValidationService.MinDurationMinutes);
         var slots = new List<TimeSlot>();
@@ -303,28 +407,28 @@ public class AvailabilityService(
 
             foreach (var appt in booked)
             {
-                if (appt.EndTime <= cursor)
+                if (appt.End <= cursor)
                 {
                     continue;
                 }
 
-                if (appt.StartTime >= windowClose)
+                if (appt.Start >= windowClose)
                 {
                     break;
                 }
 
-                if (appt.StartTime > cursor)
+                if (appt.Start > cursor)
                 {
-                    var freeEnd = appt.StartTime < windowClose ? appt.StartTime : windowClose;
+                    var freeEnd = appt.Start < windowClose ? appt.Start : windowClose;
                     if (freeEnd - cursor >= minDuration)
                     {
                         slots.Add(new TimeSlot(cursor, freeEnd));
                     }
                 }
 
-                if (appt.EndTime > cursor)
+                if (appt.End > cursor)
                 {
-                    cursor = appt.EndTime;
+                    cursor = appt.End;
                 }
 
                 if (cursor >= windowClose)

@@ -75,6 +75,7 @@ public class QueueService(AppDbContext db, ClinicClock clock)
             .Include(a => a.Doctor)
             .Include(a => a.ClinicService)
             .Where(a =>
+                !a.IsOnline &&
                 a.QueueDate == today &&
                 (a.Status == AppointmentStatus.Arrived || a.Status == AppointmentStatus.InConsultation));
 
@@ -191,6 +192,7 @@ public class QueueService(AppDbContext db, ClinicClock clock)
                 .Include(a => a.Doctor)
                 .Include(a => a.ClinicService)
                 .Where(a =>
+                    !a.IsOnline &&
                     a.Status == AppointmentStatus.Confirmed &&
                     a.StartTime >= dayStart &&
                     a.StartTime < dayEnd)

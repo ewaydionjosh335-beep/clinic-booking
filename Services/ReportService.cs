@@ -41,7 +41,9 @@ public record DoctorUtilizationRow(
     int AppointmentCount,
     int BookedMinutes,
     int ScheduledMinutes,
-    decimal UtilizationPercent);
+    decimal UtilizationPercent,
+    int ReviewCount = 0,
+    double? AverageRating = null);
 
 public record ClinicReportData(
     DateOnly StartDate,
@@ -66,7 +68,11 @@ public record ClinicReportData(
     IReadOnlyList<HeatmapRow> HeatmapRows,
     int MaxHeatmapCount,
     string? BusiestSlotSummary,
-    IReadOnlyList<DoctorUtilizationRow> DoctorUtilization);
+    IReadOnlyList<DoctorUtilizationRow> DoctorUtilization,
+    int FeedbackCount = 0,
+    double? AverageRating = null,
+    int? MinRatingFilter = null,
+    string DoctorSort = "name");
 
 public class ReportService(AppDbContext db, ClinicClock clock)
 {
@@ -86,9 +92,21 @@ public class ReportService(AppDbContext db, ClinicClock clock)
         AppointmentStatus.NoShow
     ];
 
+    public static string NormalizeDoctorSort(string? doctorSort) =>
+        doctorSort?.Trim().ToLowerInvariant() switch
+        {
+            "rating_desc" => "rating_desc",
+            "rating_asc" => "rating_asc",
+            "utilization_desc" => "utilization_desc",
+            "visits_desc" => "visits_desc",
+            _ => "name"
+        };
+
     public async Task<ClinicReportData> GetReportAsync(
         DateOnly? from = null,
         DateOnly? to = null,
+        int? minRating = null,
+        string? doctorSort = null,
         CancellationToken cancellationToken = default)
     {
         var today = clock.Today;
@@ -178,8 +196,31 @@ public class ReportService(AppDbContext db, ClinicClock clock)
         // Busiest weekday & hour heatmap (non-cancelled visits reflect clinic demand).
         var (heatmapRows, maxHeatmap, busiestSummary) = BuildHeatmap(appointments);
 
-        // Doctor utilization: booked non-cancelled minutes / scheduled working minutes.
-        var utilization = await BuildDoctorUtilizationAsync(startDate, endDate, appointments, cancellationToken);
+        // Doctor utilization & ratings (non-PII aggregates only).
+        var feedbackRows = await db.AppointmentFeedbacks
+            .AsNoTracking()
+            .Where(f => f.Appointment!.StartTime >= rangeStartDt && f.Appointment.StartTime < rangeEndExclusive)
+            .Select(f => new FeedbackMetricRow(f.DoctorId, f.Rating))
+            .ToListAsync(cancellationToken);
+
+        var feedbackCount = feedbackRows.Count;
+        double? clinicAverageRating = feedbackCount > 0
+            ? Math.Round(feedbackRows.Average(f => (double)f.Rating), 1)
+            : null;
+
+        var normalizedMinRating = minRating is >= FeedbackService.MinRating and <= FeedbackService.MaxRating
+            ? minRating
+            : null;
+        var normalizedDoctorSort = NormalizeDoctorSort(doctorSort);
+
+        var utilization = await BuildDoctorUtilizationAsync(
+            startDate,
+            endDate,
+            appointments,
+            feedbackRows,
+            normalizedMinRating,
+            normalizedDoctorSort,
+            cancellationToken);
 
         return new ClinicReportData(
             StartDate: startDate,
@@ -204,7 +245,11 @@ public class ReportService(AppDbContext db, ClinicClock clock)
             HeatmapRows: heatmapRows,
             MaxHeatmapCount: maxHeatmap,
             BusiestSlotSummary: busiestSummary,
-            DoctorUtilization: utilization);
+            DoctorUtilization: utilization,
+            FeedbackCount: feedbackCount,
+            AverageRating: clinicAverageRating,
+            MinRatingFilter: normalizedMinRating,
+            DoctorSort: normalizedDoctorSort);
     }
 
     public string BuildSummaryCsv(ClinicReportData report)
@@ -228,6 +273,8 @@ public class ReportService(AppDbContext db, ClinicClock clock)
         sb.AppendLine($"Summary,Check-In Wait Samples,{report.CheckInSampleCount}");
         sb.AppendLine($"Summary,Average Wait (min),{(report.AverageWaitMinutes.HasValue ? report.AverageWaitMinutes.Value.ToString("0.0", CultureInfo.InvariantCulture) : "N/A")}");
         sb.AppendLine($"Summary,Longest Wait (min),{(report.LongestWaitMinutes.HasValue ? report.LongestWaitMinutes.Value.ToString(CultureInfo.InvariantCulture) : "N/A")}");
+        sb.AppendLine($"Summary,Feedback Reviews,{report.FeedbackCount}");
+        sb.AppendLine($"Summary,Average Rating,{(report.AverageRating.HasValue ? report.AverageRating.Value.ToString("0.0", CultureInfo.InvariantCulture) : "N/A")}");
         sb.AppendLine();
 
         // Section 2: Appointments per day or week.
@@ -270,7 +317,7 @@ public class ReportService(AppDbContext db, ClinicClock clock)
         sb.AppendLine();
 
         // Section 5: Doctor utilization.
-        sb.AppendLine("Doctor Utilization,Specialization,Appointments,Booked Minutes,Scheduled Working Minutes,Utilization (%)");
+        sb.AppendLine("Doctor Utilization,Specialization,Appointments,Booked Minutes,Scheduled Working Minutes,Utilization (%),Reviews,Average Rating");
         foreach (var row in report.DoctorUtilization)
         {
             sb.AppendLine(string.Join(",",
@@ -279,7 +326,9 @@ public class ReportService(AppDbContext db, ClinicClock clock)
                 row.AppointmentCount.ToString(CultureInfo.InvariantCulture),
                 row.BookedMinutes.ToString(CultureInfo.InvariantCulture),
                 row.ScheduledMinutes.ToString(CultureInfo.InvariantCulture),
-                row.UtilizationPercent.ToString("0.0", CultureInfo.InvariantCulture)));
+                row.UtilizationPercent.ToString("0.0", CultureInfo.InvariantCulture),
+                row.ReviewCount.ToString(CultureInfo.InvariantCulture),
+                row.AverageRating.HasValue ? row.AverageRating.Value.ToString("0.0", CultureInfo.InvariantCulture) : "N/A"));
         }
 
         return sb.ToString();
@@ -400,6 +449,9 @@ public class ReportService(AppDbContext db, ClinicClock clock)
         DateOnly startDate,
         DateOnly endDate,
         List<AppointmentMetricRow> appointments,
+        List<FeedbackMetricRow> feedbackRows,
+        int? minRating,
+        string doctorSort,
         CancellationToken cancellationToken)
     {
         var appointmentDoctorIds = appointments.Select(a => a.DoctorId).Distinct().ToHashSet();
@@ -445,6 +497,12 @@ public class ReportService(AppDbContext db, ClinicClock clock)
             .GroupBy(a => a.DoctorId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
+        var feedbackByDoctor = feedbackRows
+            .GroupBy(f => f.DoctorId)
+            .ToDictionary(
+                g => g.Key,
+                g => (Count: g.Count(), Average: Math.Round(g.Average(x => (double)x.Rating), 1)));
+
         var rows = new List<DoctorUtilizationRow>(doctors.Count);
         foreach (var doctor in doctors)
         {
@@ -484,6 +542,8 @@ public class ReportService(AppDbContext db, ClinicClock clock)
                 ? 0m
                 : Math.Round(bookedMinutes * 100m / scheduledMinutes, 1);
 
+            feedbackByDoctor.TryGetValue(doctor.Id, out var ratingStats);
+
             rows.Add(new DoctorUtilizationRow(
                 DoctorId: doctor.Id,
                 DoctorName: doctor.FullName,
@@ -492,10 +552,39 @@ public class ReportService(AppDbContext db, ClinicClock clock)
                 AppointmentCount: docAppts.Count,
                 BookedMinutes: bookedMinutes,
                 ScheduledMinutes: scheduledMinutes,
-                UtilizationPercent: utilizationPct));
+                UtilizationPercent: utilizationPct,
+                ReviewCount: ratingStats.Count,
+                AverageRating: ratingStats.Count > 0 ? ratingStats.Average : null));
         }
 
-        return rows;
+        IEnumerable<DoctorUtilizationRow> result = rows;
+        if (minRating.HasValue)
+        {
+            result = result.Where(r => r.AverageRating.HasValue && r.AverageRating.Value >= minRating.Value);
+        }
+
+        result = doctorSort switch
+        {
+            "rating_desc" => result
+                .OrderBy(r => r.AverageRating.HasValue ? 0 : 1)
+                .ThenByDescending(r => r.AverageRating ?? 0d)
+                .ThenByDescending(r => r.ReviewCount)
+                .ThenBy(r => r.DoctorName, StringComparer.OrdinalIgnoreCase),
+            "rating_asc" => result
+                .OrderBy(r => r.AverageRating.HasValue ? 0 : 1)
+                .ThenBy(r => r.AverageRating ?? double.MaxValue)
+                .ThenByDescending(r => r.ReviewCount)
+                .ThenBy(r => r.DoctorName, StringComparer.OrdinalIgnoreCase),
+            "utilization_desc" => result
+                .OrderByDescending(r => r.UtilizationPercent)
+                .ThenBy(r => r.DoctorName, StringComparer.OrdinalIgnoreCase),
+            "visits_desc" => result
+                .OrderByDescending(r => r.AppointmentCount)
+                .ThenBy(r => r.DoctorName, StringComparer.OrdinalIgnoreCase),
+            _ => result.OrderBy(r => r.DoctorName, StringComparer.OrdinalIgnoreCase)
+        };
+
+        return result.ToList();
     }
 
     private static decimal ToPercent(int part, int total) =>
@@ -539,4 +628,6 @@ public class ReportService(AppDbContext db, ClinicClock clock)
         AppointmentStatus Status,
         DateTime? ArrivedAtUtc,
         DateTime? ConsultationStartedAtUtc);
+
+    private sealed record FeedbackMetricRow(int DoctorId, int Rating);
 }
